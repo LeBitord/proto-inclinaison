@@ -1,7 +1,7 @@
-/* Front de Potes – appli web, un seul fichier de logique, aucun serveur. */
+/* La violetterie – appli web, un seul fichier de logique, aucun serveur. */
 'use strict';
 (() => {
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const C = {bg:'#f7f0ff',ink:'#2d1650',vio:'#7c3aed',viod:'#5b21b6',viol:'#e9ddff',pinkt:'#e0287f',pink:'#ff4fa3',pinkl:'#ffd3e8',cyan:'#38d6ec',cyanl:'#c9f4fa',mint:'#2ed3a0',mintl:'#c8f5e6',sun:'#ffd75e',orange:'#ff9f43'};
@@ -14,9 +14,9 @@ const LS = {
   set(k, v) { try { localStorage.setItem('fdp-' + k, JSON.stringify(v)); } catch (e) { toast('Mémoire du téléphone pleine : impossible d’enregistrer'); } },
   del(k) { try { localStorage.removeItem('fdp-' + k); } catch (e) {} }
 };
-const S = Object.assign({thr:35, inv:false, sound:true, vib:true, tap:false, adult:false}, LS.get('settings', {}));
+const S = Object.assign({thr:35, inv:false, sound:true, vib:true, tap:false, adult:false, banned:[]}, LS.get('settings', {}));
 let MY = LS.get('themes', []);
-const SETUP = Object.assign({teams:[{name:'Les Fêtards', players:[]}, {name:'Les Mimosas', players:[]}], dur:60, tours:1, penalty:false,
+const SETUP = Object.assign({mode:'solo', players:[], teams:[{name:'Les Fêtards', players:[]}, {name:'Les Mimosas', players:[]}], dur:60, tours:1, penalty:false,
   sel:['animaux','metiers','quotidien','personnages','objets','expressions'], mix:50, mixCons:false}, LS.get('setup', {}));
 let SEEN = LS.get('seen', []);
 let G = LS.get('game', null);
@@ -247,23 +247,31 @@ R.home = () => {
     + `<g class="bob" style="transform-origin:175px 170px">${g(103, 86, 1.45, blob(C.vio, C.viod, 'happy', 'none', 'Pingouin'))}</g></svg>`;
   const resume = G && !G.done ? `<button class="btn pink" data-a="resume">Reprendre la partie <small style="font-weight:600;font-size:14px">(manche ${G.ri + 1} sur ${G.order.length})</small></button>` : '';
   $('home').innerHTML = `<div class="scr">
-    <div class="chips" style="margin-top:8px"><span class="chip" style="background:#fff;color:${C.vio}">Jeu de soirée</span><span class="chip" style="background:${C.pinkl}">2 à 6 équipes</span></div>
-    <h1 style="font-size:56px;line-height:.95;color:${C.vio}">Front<br><span style="color:${C.pinkt}">de Potes</span></h1>
+    <div class="chips" style="margin-top:8px"><span class="chip" style="background:#fff;color:${C.vio}">Jeu de soirée</span><span class="chip" style="background:${C.pinkl}">Seul ou en équipes</span></div>
+    <h1 style="font-size:clamp(44px,14vw,58px);line-height:.95;color:${C.vio}"><span style="color:${C.pinkt}">La</span><br>violetterie</h1>
     <p>Le téléphone sur le front, vos private jokes à l’écran, ${SETUP.dur} secondes pour tout faire deviner.</p>
     <div class="grow" style="display:grid;place-items:center">${ill}</div>
     <div class="foot">${resume}
       <button class="btn${resume ? ' ghost' : ''}" data-a="go" data-s="teams">Nouvelle partie</button>
-      <div class="row"><button class="btn ghost small" data-a="go" data-s="my">Mes thèmes</button><button class="btn ghost small" data-a="go" data-s="settings">Réglages</button></div>
+      <button class="btn soft" data-a="quickAdd">+ Ajouter une private joke</button>
+      <div class="row"><button class="btn ghost small" data-a="go" data-s="my">Private jokes</button><button class="btn ghost small" data-a="go" data-s="settings">Réglages</button></div>
       ${installEvt ? '<button class="btn soft" data-a="install">Installer le jeu sur ce téléphone</button>' : ''}
       <button class="link" data-a="go" data-s="help">Comment jouer et installer le jeu</button>
     </div></div>`;
 };
 
 /* --- Équipes --- */
+const solo = () => SETUP.mode !== 'teams';
 const roundsPerTeam = () => SETUP.tours * Math.max(1, ...SETUP.teams.map(t => t.players.length));
+const totalRounds = () => solo() ? SETUP.players.length * SETUP.tours : roundsPerTeam() * SETUP.teams.length;
 R.teams = () => {
-  const n = roundsPerTeam(), tot = n * SETUP.teams.length, mins = Math.round(tot * (SETUP.dur + 40) / 60);
-  const teams = SETUP.teams.map((t, i) => {
+  const tot = totalRounds(), mins = Math.round(tot * (SETUP.dur + 40) / 60);
+  const modeSeg = `<div class="seg" role="group" aria-label="Façon de jouer">${[['solo', 'Chacun pour soi'], ['teams', 'En équipes']].map(([v, l]) => `<button data-a="mode" data-v="${v}" aria-pressed="${SETUP.mode === v || (v === 'solo' && solo())}" style="flex:1">${l}</button>`).join('')}</div>`;
+  const soloCard = `<div class="card team"><div class="tn">${blobSvg(C.pink, {face: 'smile'}, '', 'width:38px;height:38px;flex:none')}<b class="ft" style="font-size:21px;flex:1">Les joueurs</b><span class="tag">${plural(SETUP.players.length, 'joueur')}</span></div>
+      <div class="chips">${SETUP.players.map((p, j) => `<span class="pl" style="background:${[C.pinkl, C.cyanl, C.mintl, C.viol][j % 4]}">${esc(p)}<button data-a="delp" data-i="solo" data-j="${j}" aria-label="Retirer ${esc(p)}">×</button></span>`).join('')}</div>
+      <form class="addp" data-f="addp" data-i="solo"><input type="text" placeholder="Prénom d’un joueur" maxlength="20" aria-label="Ajouter un joueur" enterkeyhint="done"><button class="btn soft small" type="submit">Ajouter</button></form>
+      <p class="muted">Chacun devine à son tour, tous les autres font deviner. Le devineur marque les points.</p></div>`;
+  const teams = solo() ? soloCard : SETUP.teams.map((t, i) => {
     const [col] = TEAMC[i % TEAMC.length];
     return `<div class="card team"><div class="tn">${blobSvg(col, {face: 'smile'}, '', 'width:38px;height:38px;flex:none')}
       <input type="text" value="${esc(t.name)}" maxlength="24" data-in="tname" data-i="${i}" aria-label="Nom de l’équipe ${i + 1}">
@@ -272,8 +280,8 @@ R.teams = () => {
       <div class="chips">${t.players.map((p, j) => `<span class="pl" style="background:${i % 2 ? C.cyanl : C.pinkl}">${esc(p)}<button data-a="delp" data-i="${i}" data-j="${j}" aria-label="Retirer ${esc(p)}">×</button></span>`).join('')}</div>
       <form class="addp" data-f="addp" data-i="${i}"><input type="text" placeholder="Prénom d’un joueur" maxlength="20" aria-label="Ajouter un joueur à ${esc(t.name)}" enterkeyhint="done"><button class="btn soft small" type="submit">Ajouter</button></form></div>`;
   }).join('');
-  $('teams').innerHTML = `<div class="scr">${head('Équipes', 'home')}${teams}
-    ${SETUP.teams.length < 6 ? '<button class="dash" data-a="addteam">+ Ajouter une équipe</button>' : ''}
+  $('teams').innerHTML = `<div class="scr">${head(solo() ? 'Joueurs' : 'Équipes', 'home')}${modeSeg}${teams}
+    ${!solo() && SETUP.teams.length < 6 ? '<button class="dash" data-a="addteam">+ Ajouter une équipe</button>' : ''}
     <div class="card" style="display:flex;flex-direction:column;gap:12px">
       <div><b>Durée d’une manche</b><div class="seg" style="margin-top:8px">${[30, 45, 60, 90].map(d => `<button data-a="dur" data-v="${d}" aria-pressed="${SETUP.dur === d}">${d} s</button>`).join('')}</div></div>
       <div class="row" style="justify-content:space-between"><b>Tours de table</b><div class="step"><button data-a="tours" data-v="-1" aria-label="Un tour de moins">–</button><b>${SETUP.tours}</b><button data-a="tours" data-v="1" aria-label="Un tour de plus">+</button></div></div>
@@ -315,10 +323,10 @@ R.themes = () => {
 
 /* --- Partie --- */
 function buildPiles() {
-  const rank = new Map(SEEN.map((k, i) => [k, i])), keys = new Set(), cl = [], my = [];
+  const rank = new Map(SEEN.map((k, i) => [k, i])), keys = new Set(), cl = [], my = [], banned = new Set(S.banned);
   const mixFor = t => t.id === 'personnages' ? ['Imiter', 'Mimer', 'Décrire'] : ['Mimer', 'Décrire', 'Imiter'];
   for (const t of CLASSICS) if (SETUP.sel.includes(t.id) && (!t.adult || S.adult)) for (const c of t.cards) {
-    const k = norm(c.t); if (keys.has(k)) continue; keys.add(k);
+    const k = norm(c.t); if (keys.has(k) || banned.has(k)) continue; keys.add(k);
     cl.push({t: c.t, c: SETUP.mixCons && t.id !== 'expressions' && !c.fixed ? pick(mixFor(t)) : c.c, th: t.name, s: 'cl'});
   }
   for (const t of MY) if (SETUP.sel.includes('my:' + t.id)) for (const c of t.cards) {
@@ -328,9 +336,10 @@ function buildPiles() {
   return {cl: order(cl), my: order(my)};
 }
 function startGame() {
-  const n = roundsPerTeam(), order = [];
-  for (let r = 0; r < n; r++) SETUP.teams.forEach((t, ti) => order.push({ti, pi: r % Math.max(1, t.players.length)}));
-  G = {teams: SETUP.teams.map((t, i) => ({name: t.name, players: [...t.players], score: 0, ci: i % TEAMC.length})), dur: SETUP.dur, penalty: SETUP.penalty, mix: SETUP.mix,
+  const order = [], src = solo() ? SETUP.players.map(p => ({name: p, players: [p]})) : SETUP.teams;
+  const n = solo() ? SETUP.tours : roundsPerTeam();
+  for (let r = 0; r < n; r++) src.forEach((t, ti) => order.push({ti, pi: r % Math.max(1, t.players.length)}));
+  G = {solo: solo(), teams: src.map((t, i) => ({name: t.name, players: [...t.players], score: 0, ci: i % TEAMC.length})), dur: SETUP.dur, penalty: SETUP.penalty, mix: SETUP.mix,
     order, ri: 0, piles: buildPiles(), rounds: [], passed: {}, done: false, cur: null};
   saveG(); show('pass');
 }
@@ -341,14 +350,14 @@ R.pass = () => {
   if (!G) return show('home');
   const r = curRound(), tm = G.teams[r.ti], who = guesser(r), [col] = TEAMC[tm.ci];
   const others = tm.players.filter((p, i) => i !== r.pi);
-  const helpers = others.length ? others.map(esc).join(', ').replace(/, ([^,]*)$/, ' et $1') + (others.length > 1 ? ' font' : ' fait') : 'Les autres font';
+  const helpers = G.solo ? 'Tous les autres font' : others.length ? others.map(esc).join(', ').replace(/, ([^,]*)$/, ' et $1') + (others.length > 1 ? ' font' : ' fait') : 'Les autres font';
   $('pass').innerHTML = `<div class="scr">
     <div class="row" style="justify-content:space-between"><span class="chip" style="background:#fff;color:${C.vio}">Manche ${G.ri + 1} sur ${G.order.length}</span><button class="link" data-a="go" data-s="home">Quitter</button></div>
-    <div class="score">${G.teams.map((t, i) => `<div class="${i === r.ti ? 'on' : ''}"><span>${esc(t.name)}</span><b>${t.score}</b></div>`).join('')}</div>
+    <div class="score${G.teams.length > 4 ? ' sm' : ''}">${G.teams.map((t, i) => `<div class="${i === r.ti ? 'on' : ''}"><span>${esc(t.name)}</span><b>${t.score}</b></div>`).join('')}</div>
     <div class="card grow" style="background:linear-gradient(180deg,#fff,${C.pinkl});box-shadow:0 6px 0 #ffc2dd;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:22px 18px">
       <p class="tag" style="font-size:16px">Le téléphone passe à</p>
       <p class="ft" style="font-size:clamp(40px,14vw,64px);color:${C.pinkt};overflow-wrap:anywhere">${esc(who)}</p>
-      <p style="font-weight:800">${esc(tm.name)}</p>
+      ${G.solo ? '' : `<p style="font-weight:800">${esc(tm.name)}</p>`}
       ${blobSvg(col, {face: 'smile', phone: 'Prêt ?'}, 'bob', 'width:150px;height:150px;margin:4px 0')}
       <p style="font-size:15px">${helpers} deviner. ${esc(who)} pose le téléphone sur son front, en paysage, écran vers les autres.</p>
     </div>
@@ -472,12 +481,12 @@ R.recap = () => {
   const r = curRound(), tm = G.teams[r.ti], res = G.cur.res, found = res.filter(x => x.k === 'ok').length, p = pts(res);
   const last = G.ri + 1 >= G.order.length;
   $('recap').innerHTML = `<div class="scr">
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="tag" style="font-size:15px">Manche de ${esc(guesser(r))} · ${esc(tm.name)}</p><h1>${plural(found, 'trouvée')}</h1></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="tag" style="font-size:15px">Manche de ${esc(guesser(r))}${G.solo ? '' : ' · ' + esc(tm.name)}</p><h1>${plural(found, 'trouvée')}</h1></div>
       <span class="ft" style="flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:99px;background:${p > 0 ? C.mint : C.viol};box-shadow:0 5px 0 ${p > 0 ? '#1fb184' : '#c9b3f5'};font-size:26px">${p > 0 ? '+' : ''}${p}</span></div>
-    ${res.length ? `<p>Le capteur s’est trompé ? Touchez une étiquette pour corriger.</p>
-    <div class="list">${res.map((x, i) => `<div class="li"><div class="tx"><b>${esc(x.t)}</b><small>${esc(x.th)}</small></div><button class="res ${x.k}" data-a="flip" data-i="${i}" aria-label="${esc(x.t)} : ${x.k === 'ok' ? 'trouvé' : 'passé'}, toucher pour corriger">${x.k === 'ok' ? 'Trouvé' : 'Passé'}</button></div>`).join('')}</div>`
+    ${res.length ? `<p>Le capteur s’est trompé ? Touchez l’étiquette pour corriger. Une carte nulle ? <b>×</b> la retire du jeu pour de bon.</p>
+    <div class="list">${res.map((x, i) => `<div class="li" style="${x.ban ? 'opacity:.55' : ''}"><button class="x" data-a="ban" data-i="${i}" aria-label="${x.ban ? 'Remettre' : 'Retirer du jeu'} ${esc(x.t)}">${x.ban ? '↺' : '×'}</button><div class="tx"><b style="${x.ban ? 'text-decoration:line-through' : ''}">${esc(x.t)}</b><small>${x.ban ? 'Retirée du jeu' : esc(x.th)}</small></div><button class="res ${x.k}" data-a="flip" data-i="${i}" aria-label="${esc(x.t)} : ${x.k === 'ok' ? 'trouvé' : 'passé'}, toucher pour corriger">${x.k === 'ok' ? 'Trouvé' : 'Passé'}</button></div>`).join('')}</div>`
     : `<div class="card" style="text-align:center">Aucune carte jouée pendant cette manche.</div>`}
-    <div class="bar">${G.teams.map((t, i) => `<span>${esc(t.name)} <b>${t.score + (i === r.ti ? p : 0)}</b></span>`).join('')}</div>
+    <div class="bar" style="flex-wrap:wrap;gap:4px 16px">${G.teams.map((t, i) => `<span>${esc(t.name)} <b>${t.score + (i === r.ti ? p : 0)}</b></span>`).join('')}</div>
     <div class="grow"></div>
     <div class="foot"><button class="btn${last ? ' pink' : ''}" data-a="commit">${last ? 'Voir le classement' : 'Manche suivante'}</button></div></div>`;
 };
@@ -490,6 +499,8 @@ function commit() {
     if (x.k === 'skip') G.passed[x.t] = (G.passed[x.t] || 0) + 1;
     else for (const s of ['cl', 'my']) G.piles[s] = G.piles[s].filter(c => norm(c.t) !== k);
   }
+  const ban = res.filter(x => x.ban).map(x => norm(x.t));
+  if (ban.length) { S.banned = [...new Set([...S.banned, ...ban])]; saveS(); for (const s of ['cl', 'my']) G.piles[s] = G.piles[s].filter(c => !ban.includes(norm(c.t))); }
   G.cur = null; G.ri++;
   if (G.ri >= G.order.length) G.done = true;
   saveG(); show(G.done ? 'end' : 'pass');
@@ -511,11 +522,11 @@ R.end = () => {
       : g(118, 30, 1.3, blob(wc, wd, 'laugh', 'up', null, true))}</svg>`;
   $('end').innerHTML = `<div class="scr">
     <p class="tag" style="font-size:15px;margin-top:6px">Fin de partie · ${plural(G.rounds.length, 'manche')}</p>
-    <h1 style="font-size:40px;color:${C.pinkt}">${tie ? 'Égalité !' : esc(ranked[0].name) + ' gagne' + (/^les /i.test(ranked[0].name) ? 'nt' : '') + ' !'}</h1>
+    <h1 style="font-size:40px;color:${C.pinkt}">${tie ? 'Égalité !' : esc(ranked[0].name) + ' gagne' + (!G.solo && /^les /i.test(ranked[0].name) ? 'nt' : '') + ' !'}</h1>
     <div style="display:grid;place-items:center">${ill}</div>
     <div class="list">${ranked.map((t, k) => `<div class="li" style="${k === 0 || (tie && t.score === ranked[0].score) ? `background:${C.pinkl};box-shadow:0 4px 0 #ffb3d6` : ''}"><span class="ft" style="width:28px;font-size:22px;color:${C.vio}">${ranked.findIndex(x => x.score === t.score) + 1}</span>${blobSvg(TEAMC[t.ci][0], {face: 'smile'}, '', 'width:40px;height:40px;flex:none')}<div class="tx"><b style="font-family:var(--ft);font-size:19px;font-weight:600">${esc(t.name)}</b></div><span class="ft" style="font-size:30px">${t.score}</span></div>`).join('')}</div>
     <div class="tgrid">
-      ${best ? `<div class="stat"><span class="tag">Meilleur devineur</span><b>${esc(best.who)}</b><span class="muted">${plural(best.found, 'carte trouvée', 'cartes trouvées')}</span></div>` : ''}
+      ${best && !G.solo ? `<div class="stat"><span class="tag">Meilleur devineur</span><b>${esc(best.who)}</b><span class="muted">${plural(best.found, 'carte trouvée', 'cartes trouvées')}</span></div>` : ''}
       ${bestR ? `<div class="stat"><span class="tag">Meilleure manche</span><b>${bestR.pts > 0 ? '+' : ''}${bestR.pts}</b><span class="muted">${esc(bestR.who)}, manche ${bestR.n}</span></div>` : ''}
     </div>
     ${mostPassed ? `<div class="card" style="background:linear-gradient(180deg,#9a62ff,${C.vio});box-shadow:0 6px 0 ${C.viod};color:#fff"><span style="font-weight:800;font-size:14px;opacity:.9">Carte la plus passée</span><b class="ft" style="display:block;font-size:24px">${esc(mostPassed[0])}</b><span style="font-size:14px">passée ${plural(mostPassed[1], 'fois', 'fois')}</span></div>` : ''}
@@ -530,7 +541,7 @@ R.my = () => {
       <button class="tx" data-a="edit" data-id="${t.id}" style="border:0;background:none;text-align:left;padding:0;cursor:pointer"><b class="ft" style="font-weight:600;font-size:20px">${esc(t.name)}</b><small>${plural(t.cards.length, 'carte')}${t.from ? ' · reçu' : ''}</small></button>
       <button class="round" style="background:${C.viol};box-shadow:none" data-a="share" data-id="${t.id}" aria-label="Partager ${esc(t.name)}">${ICON.share}</button></div>`).join('')}</div>`
     : `<div class="card" style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px">${blobSvg(C.sun, {face: 'wink', arms: 'sing'}, '', 'width:110px;height:110px')}<b class="ft" style="font-size:22px">Aucun thème pour l’instant</b><p>Créez le premier avec vos phrases cultes, vos souvenirs de vacances, les manies de vos potes…</p></div>`;
-  $('my').innerHTML = `<div class="scr">${head('Mes thèmes', 'home')}
+  $('my').innerHTML = `<div class="scr">${head('Private jokes', 'home')}
     <p>Vos private jokes restent sur ce téléphone. Partagez un thème pour que vos amis le complètent.</p>${list}
     <div class="grow"></div>
     <div class="foot"><button class="btn" data-a="newtheme" data-ret="my">Créer un thème</button><button class="btn ghost small" data-a="import">Coller un lien reçu</button></div></div>`;
@@ -588,6 +599,34 @@ function editCard(i) {
     });
 }
 
+/* --- Ajout rapide d'une private joke --- */
+function quickAdd() {
+  let cons = 'Mimer';
+  const opts = MY.map(t => `<option value="${t.id}">${esc(t.name)} (${plural(t.cards.length, 'carte')})</option>`).join('');
+  modal(`<h2>Ajouter une private joke</h2>
+    <textarea id="qT" placeholder="La tente qui s’envole&#10;(une par ligne pour en ajouter plusieurs)" aria-label="Private joke, une par ligne" style="min-height:96px"></textarea>
+    <div class="seg" id="qC">${CONS_LIST.map(n => `<button data-m="c" data-v="${n}" aria-pressed="${n === cons}">${n}</button>`).join('')}</div>
+    <p class="muted" id="qCd">${CONS.Mimer[2]}</p>
+    <select id="qS" aria-label="Thème où la ranger">${opts}<option value="">Nouveau thème…</option></select>
+    <input type="text" id="qN" maxlength="30" placeholder="Nom du nouveau thème" value="Nos private jokes" aria-label="Nom du nouveau thème" ${MY.length ? 'hidden' : ''}>
+    <div class="row"><button class="btn ghost small" data-m="x">Fermer</button><button class="btn small" data-m="ok">Ajouter</button></div>`,
+    (k, m, close, b) => {
+      if (k === 'x') return close();
+      if (k === 'c') { cons = b.dataset.v; m.querySelectorAll('#qC button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === cons)); m.querySelector('#qCd').textContent = CONS[cons][2]; return; }
+      const lines = m.querySelector('#qT').value.split('\n').map(x => x.trim()).filter(Boolean);
+      if (!lines.length) return toast('Écrivez votre private joke');
+      let t = themeById(m.querySelector('#qS').value);
+      if (!t) { t = {id: uid(), name: (m.querySelector('#qN').value.trim() || 'Nos private jokes').slice(0, 30), color: THEMEC[MY.length % THEMEC.length], cards: [], upd: Date.now()}; MY.unshift(t); SETUP.sel.push('my:' + t.id); saveSetup(); }
+      const have = new Set(t.cards.map(c => norm(c.t))); let n = 0;
+      for (const l of lines) { const v = cut60(l), kk = norm(v); if (kk && !have.has(kk)) { have.add(kk); t.cards.push({t: v, c: cons}); n++; } }
+      t.upd = Date.now(); saveMY();
+      m.querySelector('#qT').value = ''; m.querySelector('#qT').focus();
+      toast(n ? `${plural(n, 'ajoutée', 'ajoutées')} à « ${t.name} » · vous pouvez continuer` : 'Déjà dans ce thème');
+      const sel = m.querySelector('#qS'); if (!sel.querySelector(`option[value="${t.id}"]`)) { sel.insertAdjacentHTML('afterbegin', `<option value="${t.id}">${esc(t.name)}</option>`); } sel.value = t.id; m.querySelector('#qN').hidden = true;
+    }).querySelector('#qS').addEventListener('change', e => { document.getElementById('qN').hidden = e.target.value !== ''; });
+  if (!MY.length) document.getElementById('qS').value = '';
+}
+
 /* --- Partage par lien --- */
 const b64u = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const unb64u = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/')); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
@@ -611,9 +650,9 @@ async function share(id) {
   const t = themeById(id); if (!t || !t.cards.length) return toast('Ce thème n’a pas encore de carte');
   const code = await pack({v: 1, n: t.name, co: t.color, c: t.cards.map(c => c.n ? [c.t, CONS_LIST.indexOf(c.c), c.n] : [c.t, CONS_LIST.indexOf(c.c)])});
   const url = appUrl() + '#t=' + code;
-  const text = `Mon thème « ${t.name} » pour Front de Potes (${plural(t.cards.length, 'carte')}). Ouvrez le lien, ou collez-le dans l’appli : Mes thèmes › Coller un lien reçu.`;
+  const text = `Mon thème « ${t.name} » pour La violetterie (${plural(t.cards.length, 'carte')}). Ouvrez le lien, ou collez-le dans l’appli : Private jokes › Coller un lien reçu.`;
   if (url.length > 30000) { downloadTheme(t, code); return; }
-  if (navigator.share) { try { await navigator.share({title: 'Front de Potes – ' + t.name, text, url}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  if (navigator.share) { try { await navigator.share({title: 'La violetterie – ' + t.name, text, url}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   try { await navigator.clipboard.writeText(text + '\n' + url); toast('Lien copié : collez-le dans un message'); return; } catch (e) {}
   modal(`<h2>Lien du thème</h2><p class="muted">Copiez ce lien et envoyez-le à vos amis.</p><textarea readonly style="min-height:120px;font-size:13px">${esc(url)}</textarea><button class="btn small" data-m="x">Fermer</button>`, (k, m, close) => close());
 }
@@ -658,7 +697,7 @@ R.receive = () => {
       <div style="border-top:3px dashed ${C.viol};padding-top:10px;display:flex;flex-direction:column;gap:4px">${t.cards.slice(0, 4).map(c => `<span>${esc(c.t)}</span>`).join('')}${t.cards.length > 4 ? `<b style="color:${C.vio}">+ ${t.cards.length - 4} autres</b>` : ''}</div>
     </div>
     ${same ? `<div class="note">Vous avez déjà « ${esc(same.name)} » : ${plural(common, 'carte')} en commun. Les doublons seront ignorés.</div>` : ''}
-    ${notInApp ? `<div class="note pink">${ICON.bang}<span>Vous avez installé Front de Potes sur l’écran d’accueil ? Safari et l’appli ne partagent pas leurs thèmes : copiez ce lien, ouvrez l’appli, puis Mes thèmes › Coller un lien reçu.</span></div>` : ''}
+    ${notInApp ? `<div class="note pink">${ICON.bang}<span>Vous avez installé La violetterie sur l’écran d’accueil ? Safari et l’appli ne partagent pas leurs thèmes : copiez ce lien, ouvrez l’appli, puis Private jokes › Coller un lien reçu.</span></div>` : ''}
     <div class="grow"></div>
     <div class="foot"><button class="btn" data-a="rcvNew">Ajouter comme nouveau thème</button>
       ${same ? `<button class="btn ghost" data-a="rcvMerge" data-id="${same.id}">Fusionner avec « ${esc(same.name)} »</button>`
@@ -683,9 +722,10 @@ R.settings = () => {
       <div class="opt"><div><b>Thèmes adultes</b><span>Affiche « Soirée adultes » dans les thèmes</span></div>${sw('adult', S.adult, 'Thèmes adultes')}</div>
     </div>
     <div class="note pink">${ICON.bang}<span>En mode silencieux, l’iPhone peut couper les sons du jeu. Activez la sonnerie avant de jouer.</span></div>
+    ${S.banned.length ? `<button class="btn ghost small" data-a="unban">${S.banned.length > 1 ? 'Remettre les ' + S.banned.length + ' cartes retirées' : 'Remettre la carte retirée'}</button>` : ''}
     <button class="btn ghost small" data-a="forget">Oublier les cartes déjà vues (${SEEN.length})</button>
     <div class="grow"></div>
-    <p class="muted" style="text-align:center">Front de Potes · version ${VERSION}</p></div>`;
+    <p class="muted" style="text-align:center">La violetterie · version ${VERSION}</p></div>`;
 };
 R.test = () => {
   $('test').innerHTML = `<div class="scr">${head('Tester le geste', 'settings', 28)}
@@ -714,11 +754,12 @@ R.help = () => {
   const step = (n, t, d) => `<div class="li" style="align-items:flex-start;padding:14px"><span class="ft" style="flex:none;width:34px;height:34px;border-radius:99px;display:grid;place-items:center;background:${C.viol};color:${C.vio};font-size:18px">${n}</span><div class="tx"><b>${t}</b><span style="font-size:14px">${d}</span></div></div>`;
   $('help').innerHTML = `<div class="scr">${head('Comment jouer', 'home', 30)}
     <div class="list">
-      ${step(1, 'Formez les équipes', 'De 2 à 6 équipes. Inscrivez les prénoms : l’appli désigne qui devine, chacun son tour.')}
+      ${step(1, 'Inscrivez les joueurs', 'Chacun pour soi, ou en équipes (2 à 6). L’appli désigne qui devine, chacun son tour.')}
       ${step(2, 'Le téléphone sur le front', 'Le devineur pose le téléphone sur son front, en paysage, écran vers les autres. Le compte à rebours part tout seul.')}
       ${step(3, 'Faites deviner', 'Respectez la contrainte de la carte : mimer, chanter, imiter, décrire ou compléter.')}
       ${step(4, 'Inclinez', 'Tête vers le bas : trouvé (+1). Tête vers le haut : passer. Revenez droit pour la carte suivante.')}
-      ${step(5, 'Corrigez et comptez', 'À la fin, touchez une carte pour corriger une erreur du capteur. L’équipe qui a le plus de points gagne.')}
+      ${step(5, 'Corrigez et comptez', 'À la fin de la manche, touchez une carte pour corriger une erreur du capteur, ou × pour retirer une carte nulle. Le plus de points gagne.')}
+      ${step(6, 'Vos private jokes', 'Accueil › « + Ajouter une private joke » : tapez-la, choisissez mimer, chanter, imiter, décrire ou compléter, c’est tout.')}
     </div>
     <h2 style="margin-top:8px">Installer le jeu</h2>
     <div class="card" style="display:flex;flex-direction:column;gap:8px">
@@ -745,10 +786,15 @@ const A = {
   resume: () => show(G.cur ? 'recap' : G.done ? 'end' : 'pass'),
   addteam: () => { const names = ['Les Zinzins', 'Les Pépites', 'Les Ninjas', 'Les Cactus']; SETUP.teams.push({name: names.find(n => !SETUP.teams.some(t => t.name === n)) || 'Équipe ' + (SETUP.teams.length + 1), players: []}); saveSetup(); rerender(); },
   delteam: el => { SETUP.teams.splice(+el.dataset.i, 1); saveSetup(); rerender(); },
-  delp: el => { SETUP.teams[+el.dataset.i].players.splice(+el.dataset.j, 1); saveSetup(); rerender(); },
+  delp: el => { (el.dataset.i === 'solo' ? SETUP.players : SETUP.teams[+el.dataset.i].players).splice(+el.dataset.j, 1); saveSetup(); rerender(); },
   dur: el => { SETUP.dur = +el.dataset.v; saveSetup(); rerender(); },
   tours: el => { SETUP.tours = Math.max(1, Math.min(5, SETUP.tours + +el.dataset.v)); saveSetup(); rerender(); },
+  mode: el => { SETUP.mode = el.dataset.v; saveSetup(); rerender(); },
+  ban: el => { const x = G.cur.res[+el.dataset.i]; x.ban = !x.ban; saveG(); rerender(); },
+  unban: () => { S.banned = []; saveS(); toast('Toutes les cartes retirées reviennent dans le jeu'); rerender(); },
+  quickAdd: () => quickAdd(),
   toThemes: () => {
+    if (solo()) { if (SETUP.players.length < 2) return toast('Inscrivez au moins 2 joueurs'); return show('themes'); }
     const bad = SETUP.teams.findIndex(t => !t.players.length);
     if (SETUP.teams.some(t => !t.name.trim())) return toast('Donnez un nom à chaque équipe');
     if (bad >= 0) return toast(`Ajoutez au moins un joueur dans « ${SETUP.teams[bad].name} »`);
@@ -795,9 +841,9 @@ document.addEventListener('click', e => {
 document.addEventListener('submit', e => {
   const f = e.target; if (f.dataset.f !== 'addp') return; e.preventDefault();
   const inp = f.querySelector('input'), name = inp.value.trim(); if (!name) return;
-  const t = SETUP.teams[+f.dataset.i];
-  if (SETUP.teams.some(x => x.players.some(p => norm(p) === norm(name)))) return toast(`${name} est déjà inscrit`);
-  t.players.push(name.slice(0, 20)); saveSetup(); rerender();
+  const list = f.dataset.i === 'solo' ? SETUP.players : SETUP.teams[+f.dataset.i].players;
+  if ((f.dataset.i === 'solo' ? [SETUP.players] : SETUP.teams.map(x => x.players)).some(l => l.some(p => norm(p) === norm(name)))) return toast(`${name} est déjà inscrit`);
+  list.push(name.slice(0, 20)); saveSetup(); rerender();
   const again = document.querySelector(`form[data-i="${f.dataset.i}"] input`); if (again) again.focus();
 });
 document.addEventListener('input', e => {
