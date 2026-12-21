@@ -48,7 +48,7 @@ input[type=checkbox]{width:24px;height:24px;accent-color:var(--ink)}
 #gWord{width:92%;font-size:60px;white-space:nowrap;overflow-wrap:normal;word-break:normal;hyphens:none;text-wrap:balance}
 #gHint{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));left:0;right:0;font-weight:700;opacity:.7}
 #rotate{position:absolute;inset:0;background:var(--ink);color:#fff;display:none;place-items:center;text-align:center;padding:24px;font-size:22px}
-@media (orientation:portrait){#game.playing #rotate{display:grid}}
+#game.flat #rotate{display:grid}
 .tapL,.tapR{position:absolute;top:0;bottom:0;width:50%;background:transparent;border:0;border-radius:0}
 .tapL{left:0}.tapR{right:0}
 ul{margin:8px 0 0;padding-left:20px}
@@ -65,7 +65,7 @@ li.ok{color:#0d7a46}li.skip{color:#a3540a}
     <b>Sur iPhone</b>
     <ul style="margin-top:4px">
       <li>Ouvrez cette page dans <b>Safari</b>. Pour un vrai plein écran, sans barre : Partager › <b>Sur l'écran d'accueil</b>, puis lancez le jeu depuis l'icône.</li>
-      <li>Désactivez le verrouillage de l'orientation (Centre de contrôle).</li>
+      <li><b>Activez</b> le verrouillage de l'orientation (Centre de contrôle, icône cadenas) : le jeu tourne lui-même l'affichage, l'écran ne pivote plus quand on penche.</li>
       <li>Touchez le bouton ci-dessous, puis <b>Autoriser</b> l'accès aux mouvements.</li>
     </ul>
   </div>
@@ -96,7 +96,7 @@ li.ok{color:#0d7a46}li.skip{color:#a3540a}
   <div id="gHint">Bas = trouvé · Haut = passer</div>
   <button class="tapL" id="tapL" aria-label="Passer" hidden></button>
   <button class="tapR" id="tapR" aria-label="Trouvé" hidden></button>
-  <div id="rotate">Tournez le téléphone en paysage et posez-le sur votre front</div>
+  <div id="rotate">Tenez le téléphone en paysage et posez-le sur votre front</div>
 </section>
 
 <section id="recap" hidden>
@@ -140,6 +140,7 @@ function onMotion(e){
   st.events++;
   const s=isIOS?-1:1; // iOS renvoie les signes inversés par rapport à la norme
   const x=a.x*s,y=a.y*s,z=a.z*s,n=Math.hypot(x,y,z)||1;
+  st.gx=x/n;st.gy=y/n;if(st.game)orient();
   st.raw=Math.asin(Math.max(-1,Math.min(1,z/n)))*180/Math.PI; // + = écran vers le ciel
   if(st.ref==null)st.ref=st.raw;
   let d=st.raw-st.ref;if(inv)d=-d;
@@ -158,6 +159,25 @@ function fire(kind){
   if(st.game)gameAnswer(kind);
 }
 function setState(s){st.state=s}
+/* Le sens d'affichage vient du capteur, pas de la rotation de l'écran :
+   avec le verrouillage d'orientation, l'iPhone reste en portrait et c'est le jeu qui tourne le texte. */
+let side=0,sideT=0,lastRot=null;
+function viewAngle(){const a=screen.orientation&&typeof screen.orientation.angle==='number'?screen.orientation.angle:(window.orientation||0);return isIOS&&window.orientation!=null?window.orientation:(a>180?a-360:a)}
+function orient(force){
+  const gx=st.gx||0,now=performance.now();
+  /* côté du paysage : on ne change qu'après 600 ms nettes de l'autre côté (pas pendant un geste) */
+  const want=gx>0.6?1:gx<-0.6?-1:0;
+  if(force&&want)side=want;
+  else if(want&&want!==side){if(!sideT)sideT=now;else if(now-sideT>600){side=want;sideT=0}}else sideT=0;
+  const g=$('game');g.classList.toggle('flat',!side&&st.game&&st.game.phase==='count');
+  if(!side)return;
+  let rot=(side>0?90:-90)-viewAngle();rot=((rot+540)%360)-180;
+  const W=window.innerWidth,H=window.innerHeight,key=rot+'|'+W+'|'+H;if(key===lastRot)return;lastRot=key;
+  const sw=Math.abs(rot)===90;
+  Object.assign(g.style,{width:(sw?H:W)+'px',height:(sw?W:H)+'px',left:(sw?(W-H)/2:0)+'px',top:(sw?(H-W)/2:0)+'px',right:'auto',transform:rot?`rotate(${rot}deg)`:'none'});
+  fit();
+}
+function unorient(){lastRot=null;side=0;const g=$('game');g.removeAttribute('style');g.hidden=true}
 
 /* boucle d'affichage */
 function draw(){
@@ -203,7 +223,7 @@ $('play').onclick=async()=>{
   unlock();
   const pile=[...WORDS].sort(()=>Math.random()-.5);
   st.game={pile,res:[],word:null,left:60,phase:'count'};
-  show('game');$('game').className='playing';
+  show('game');$('game').className='playing';lastRot=null;orient(true);
   $('tapL').hidden=$('tapR').hidden=!tapMode;
   const ok=await wake();
   $('gHint').textContent=(ok?'':'Veille non bloquée : touchez l\'écran si besoin · ')+'Bas = trouvé · Haut = passer';
@@ -221,7 +241,7 @@ function fit(){const el=$('gWord'),box=$('game');if(box.hidden)return;const H=bo
   while((el.scrollHeight>H||el.scrollWidth>el.clientWidth)&&t>18){t-=2;el.style.fontSize=t+'px'}
   if(one>=t){el.style.whiteSpace='nowrap';el.style.fontSize=one+'px'}}
 function setWord(t){$('gWord').textContent=t;fit()}
-addEventListener('resize',fit);addEventListener('orientationchange',()=>setTimeout(fit,300));
+addEventListener('resize',()=>{lastRot=null;if(st.game)orient();fit()});addEventListener('orientationchange',()=>setTimeout(fit,300));
 function gameAnswer(kind){
   const g=st.game;if(!g||g.phase!=='play'||!g.word)return;
   g.res.push({w:g.word,k:kind,t:Math.round(60-g.left)});
@@ -237,7 +257,7 @@ function end(){
   $('rTitle').textContent=ok+' trouvé'+(ok>1?'s':'')+' en 60 s';$('rThr').textContent=thr+'°';
   $('rList').innerHTML='<ul>'+g.res.map(r=>`<li class="${r.k}">${r.k==='ok'?'Trouvé':'Passé'} · ${r.w.replace(/[&<>]/g,'')} <span class="muted">(${r.t} s)</span></li>`).join('')+'</ul>'||'Aucune carte.';
   if(!g.res.length)$('rList').textContent='Aucun geste détecté pendant la manche.';
-  st.game=null;show('recap');
+  st.game=null;unorient();show('recap');
 }
 $('tapL').onclick=()=>{if(st.armed)fire('skip');setTimeout(()=>{st.armed=true},300)};
 $('tapR').onclick=()=>{if(st.armed)fire('ok');setTimeout(()=>{st.armed=true},300)};
