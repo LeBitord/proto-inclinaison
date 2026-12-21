@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#ff4a2f">
+<title>Prototype inclinaison</title>
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#ff4a2f;--ink:#170806;--card:#fffaf2;--sun:#ffd23f;--ok:#19b36b;--skip:#ff9a1f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 "DM Sans",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden}
+.big{font-family:"Bowlby One","Arial Black",Impact,sans-serif;font-weight:400;line-height:1.05}
+section{position:fixed;inset:0;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:12px;overflow:auto}
+section[hidden]{display:none}
+h1{font-size:clamp(30px,8vw,44px);margin:0}
+p{margin:0}
+button{font:inherit;font-weight:700;min-height:48px;border:3px solid var(--ink);border-radius:14px;background:var(--card);color:var(--ink);padding:8px 16px}
+button.go{background:var(--sun);box-shadow:0 5px 0 var(--ink);font-size:19px}
+button.go:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
+.panel{background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 auto}
+label{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700}
+input[type=range]{flex:1;accent-color:var(--ink)}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--ink)}
+.muted{font-size:14px;opacity:.75}
+.err{background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px}
+/* jauge */
+.gauge{position:relative;height:46px;border:3px solid var(--ink);border-radius:99px;background:linear-gradient(90deg,var(--ok) 0 var(--l),#fff var(--l) var(--r),var(--skip) var(--r) 100%);overflow:hidden}
+.gauge i{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:var(--ink);left:50%}
+.gauge span{position:absolute;top:50%;transform:translateY(-50%);font-weight:700;font-size:13px}
+.state{font-size:28px;text-align:center}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.stats div{background:var(--card);border:3px solid var(--ink);border-radius:14px;padding:6px}
+.stats b{display:block;font-size:26px}
+/* jeu */
+#game{background:var(--card);align-items:center;justify-content:center;text-align:center;transition:background .12s}
+#game.ok{background:var(--ok)}
+#game.skip{background:var(--skip)}
+#gTimer{position:absolute;top:max(10px,env(safe-area-inset-top));left:0;right:0;font-size:28px}
+#gWord{font-size:clamp(40px,13vw,110px);padding:0 4vw;overflow-wrap:anywhere}
+#gHint{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));left:0;right:0;font-weight:700;opacity:.7}
+#rotate{position:absolute;inset:0;background:var(--ink);color:#fff;display:none;place-items:center;text-align:center;padding:24px;font-size:22px}
+@media (orientation:portrait){#game.playing #rotate{display:grid}}
+.tapL,.tapR{position:absolute;top:0;bottom:0;width:50%;background:transparent;border:0;border-radius:0}
+.tapL{left:0}.tapR{right:0}
+ul{margin:8px 0 0;padding-left:20px}
+li.ok{color:#0d7a46}li.skip{color:#a3540a}
+@media (prefers-reduced-motion:reduce){#game{transition:none}}
+</style>
+</head>
+<body>
+
+<section id="intro">
+  <h1 class="big">Test de l'inclinaison</h1>
+  <p>Ce prototype vérifie une seule chose : est-ce que le téléphone, posé sur le front, détecte bien « trouvé » (incliné vers le bas) et « passer » (incliné vers le haut) ?</p>
+  <div class="panel">
+    <b>Sur iPhone</b>
+    <ul style="margin-top:4px">
+      <li>Ouvrez cette page dans <b>Safari</b>.</li>
+      <li>Désactivez le verrouillage de l'orientation (Centre de contrôle).</li>
+      <li>Touchez le bouton ci-dessous, puis <b>Autoriser</b> l'accès aux mouvements.</li>
+    </ul>
+  </div>
+  <button class="go" id="perm">Autoriser les capteurs</button>
+  <p class="err" id="permErr" hidden></p>
+  <p class="muted">Rien n'est envoyé nulle part : tout se passe sur le téléphone.</p>
+</section>
+
+<section id="lab" hidden>
+  <h1 class="big" style="font-size:30px">Réglage</h1>
+  <p class="muted">Posez le téléphone sur le front en paysage, écran vers les autres, puis touchez « Calibrer ». Inclinez la tête pour voir la jauge bouger.</p>
+  <div class="gauge" id="gauge"><span style="left:10px">Trouvé</span><span style="right:10px">Passer</span><i id="needle"></i></div>
+  <div class="state big" id="state">Neutre</div>
+  <div class="stats"><div>Angle<b id="ang">0°</b></div><div>Trouvés<b id="nOk">0</b></div><div>Passés<b id="nSkip">0</b></div></div>
+  <div class="panel">
+    <label for="thr">Seuil <input type="range" id="thr" min="15" max="60" value="35"><span id="thrV">35°</span></label>
+    <label><input type="checkbox" id="inv"> Inverser haut et bas</label>
+    <label><input type="checkbox" id="snd" checked> Son</label>
+    <label><input type="checkbox" id="tap"> Secours tactile pendant le jeu (gauche = passer, droite = trouvé)</label>
+  </div>
+  <div class="row"><button id="calib">Calibrer</button><button class="go" id="play">Manche de 60 s</button></div>
+  <p class="muted" id="diag"></p>
+</section>
+
+<section id="game" hidden>
+  <div id="gTimer" class="big">60</div>
+  <div id="gWord" class="big"></div>
+  <div id="gHint">Bas = trouvé · Haut = passer</div>
+  <button class="tapL" id="tapL" aria-label="Passer" hidden></button>
+  <button class="tapR" id="tapR" aria-label="Trouvé" hidden></button>
+  <div id="rotate">Tournez le téléphone en paysage et posez-le sur votre front</div>
+</section>
+
+<section id="recap" hidden>
+  <h1 class="big" style="font-size:32px" id="rTitle"></h1>
+  <div class="panel" id="rList"></div>
+  <div class="panel">
+    <b>Votre avis compte</b>
+    <p class="muted" style="margin-top:4px">Le geste a-t-il été détecté à chaque fois ? Des validations en double ? Trop sensible ou pas assez ? Notez le seuil utilisé : <b id="rThr"></b>.</p>
+  </div>
+  <div class="row"><button id="back">Réglage</button><button class="go" id="again">Rejouer</button></div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const WORDS=['Faire du ski','Pingouin','Le karaoké de Julien','Dentiste','Marcher sur un Lego','Astronaute','La tente qui s\'envole','Chef cuisinier','Rater son bus','Danser la macarena','Pêcher un poisson','Fantôme','Jongleur','Ouvrir un pot de cornichons','Le GPS dans le champ','Coiffeur','Tondre la pelouse','Monter un meuble en kit','Faire un créneau','Se faire piquer par une guêpe'];
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const st={ref:null,ang:0,raw:0,state:'neutral',armed:true,last:0,nOk:0,nSkip:0,events:0,game:null};
+let thr=35,inv=false,sound=true,tapMode=false;
+try{const s=JSON.parse(localStorage.getItem('proto-tilt')||'{}');thr=s.thr??35;inv=!!s.inv;sound=s.sound??true;tapMode=!!s.tap}catch(e){}
+const save=()=>{try{localStorage.setItem('proto-tilt',JSON.stringify({thr,inv,sound,tap:tapMode}))}catch(e){}};
+$('thr').value=thr;$('thrV').textContent=thr+'°';$('inv').checked=inv;$('snd').checked=sound;$('tap').checked=tapMode;
+const show=id=>document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id);
+
+/* son */
+let ac=null;
+const unlock=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
+const beep=(f,d)=>{if(!sound||!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.12,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
+const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+
+/* écran allumé */
+let lock=null;
+async function wake(){try{if('wakeLock' in navigator){lock=await navigator.wakeLock.request('screen');return true}}catch(e){}return false}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&st.game)wake()});
+
+/* capteurs : vecteur gravité dans les axes du téléphone.
+   z = axe qui sort de l'écran. Écran vers les autres (vertical) : z ≈ 0.
+   Tête vers le bas : l'écran regarde le sol ; vers le haut : le plafond. */
+function onMotion(e){
+  const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
+  st.events++;
+  const s=isIOS?-1:1; // iOS renvoie les signes inversés par rapport à la norme
+  const x=a.x*s,y=a.y*s,z=a.z*s,n=Math.hypot(x,y,z)||1;
+  st.raw=Math.asin(Math.max(-1,Math.min(1,z/n)))*180/Math.PI; // + = écran vers le ciel
+  if(st.ref==null)st.ref=st.raw;
+  let d=st.raw-st.ref;if(inv)d=-d;
+  st.ang=d;
+  detect(d);
+}
+function detect(d){
+  const now=performance.now();
+  if(!st.armed){if(Math.abs(d)<thr*0.45&&now-st.last>250){st.armed=true;setState('neutral')}return}
+  if(d<=-thr)fire('ok');else if(d>=thr)fire('skip');
+}
+function fire(kind){
+  st.armed=false;st.last=performance.now();
+  if(kind==='ok'){st.nOk++;beep(880,.12);buzz(60)}else{st.nSkip++;beep(300,.18);buzz([30,40,30])}
+  setState(kind);
+  if(st.game)gameAnswer(kind);
+}
+function setState(s){st.state=s}
+
+/* boucle d'affichage */
+function draw(){
+  if(!$('lab').hidden){
+    const p=Math.max(-90,Math.min(90,st.ang));
+    $('needle').style.left=(50+p/90*50)+'%';
+    const g=$('gauge');g.style.setProperty('--l',(50-thr/90*50)+'%');g.style.setProperty('--r',(50+thr/90*50)+'%');
+    $('ang').textContent=Math.round(st.ang)+'°';$('nOk').textContent=st.nOk;$('nSkip').textContent=st.nSkip;
+    $('state').textContent=st.state==='ok'?'Trouvé !':st.state==='skip'?'Passé':'Neutre';
+    $('diag').textContent=st.events?`Capteur actif · ${isIOS?'iPhone':'autre appareil'} · angle brut ${Math.round(st.raw)}°`:'Aucune donnée du capteur pour l\'instant. Sur ordinateur, testez au clavier : ↓ trouvé, ↑ passer.';
+  }
+  requestAnimationFrame(draw);
+}
+
+/* permission */
+$('perm').onclick=async()=>{
+  unlock();
+  const err=m=>{$('permErr').textContent=m;$('permErr').hidden=false};
+  try{
+    if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
+      const r=await DeviceMotionEvent.requestPermission();
+      if(r!=='granted'&&isIOS)return err('Accès refusé. Fermez l\'onglet, rouvrez la page dans Safari et touchez « Autoriser ». Sinon : Réglages › Apps › Safari › Avancé › Mouvement et orientation.');
+    }
+    if(!window.isSecureContext)return err('La page doit être ouverte en https:// pour accéder aux capteurs.');
+    window.addEventListener('devicemotion',onMotion);
+    show('lab');requestAnimationFrame(draw);
+  }catch(e){err('Erreur : '+e.message)}
+};
+
+/* réglages */
+$('thr').oninput=e=>{thr=+e.target.value;$('thrV').textContent=thr+'°';save()};
+$('inv').onchange=e=>{inv=e.target.checked;save()};
+$('snd').onchange=e=>{sound=e.target.checked;save()};
+$('tap').onchange=e=>{tapMode=e.target.checked;save()};
+$('calib').onclick=()=>{unlock();st.ref=st.raw;st.armed=true;setState('neutral');beep(600,.08)};
+
+/* clavier (test sur ordinateur) */
+addEventListener('keydown',e=>{if(e.key==='ArrowDown'){if(st.armed)fire('ok');setTimeout(()=>{st.armed=true;setState('neutral')},300)}if(e.key==='ArrowUp'){if(st.armed)fire('skip');setTimeout(()=>{st.armed=true;setState('neutral')},300)}});
+
+/* manche */
+let tick=null;
+$('play').onclick=async()=>{
+  unlock();
+  const pile=[...WORDS].sort(()=>Math.random()-.5);
+  st.game={pile,res:[],word:null,left:60,phase:'count'};
+  show('game');$('game').className='playing';
+  $('tapL').hidden=$('tapR').hidden=!tapMode;
+  const ok=await wake();
+  $('gHint').textContent=(ok?'':'Veille non bloquée : touchez l\'écran si besoin · ')+'Bas = trouvé · Haut = passer';
+  let n=3;$('gWord').textContent=n;$('gTimer').textContent='';
+  const c=setInterval(()=>{n--;if(n>0){$('gWord').textContent=n;beep(500,.08)}else{clearInterval(c);st.ref=st.raw;st.armed=true;st.game.phase='play';next();beep(900,.15);start()}},1000);
+};
+function next(){const g=st.game;g.word=g.pile.shift()||null;if(!g.word)return end();$('gWord').textContent=g.word;$('game').className='playing'}
+function gameAnswer(kind){
+  const g=st.game;if(!g||g.phase!=='play'||!g.word)return;
+  g.res.push({w:g.word,k:kind,t:Math.round(60-g.left)});
+  $('game').className='playing '+kind;
+  $('gWord').textContent=kind==='ok'?'Trouvé !':'Passé';
+  setTimeout(()=>{if(st.game&&st.game.phase==='play')next()},450);
+}
+function start(){const t0=performance.now();clearInterval(tick);tick=setInterval(()=>{const g=st.game;if(!g)return clearInterval(tick);g.left=60-(performance.now()-t0)/1000;$('gTimer').textContent=Math.max(0,Math.ceil(g.left));if(g.left<=0)end()},200)}
+function end(){
+  const g=st.game;if(!g)return;clearInterval(tick);g.phase='end';beep(440,.25);setTimeout(()=>beep(330,.4),260);
+  try{lock&&lock.release()}catch(e){}
+  const ok=g.res.filter(r=>r.k==='ok').length;
+  $('rTitle').textContent=ok+' trouvé'+(ok>1?'s':'')+' en 60 s';$('rThr').textContent=thr+'°';
+  $('rList').innerHTML='<ul>'+g.res.map(r=>`<li class="${r.k}">${r.k==='ok'?'Trouvé':'Passé'} · ${r.w.replace(/[&<>]/g,'')} <span class="muted">(${r.t} s)</span></li>`).join('')+'</ul>'||'Aucune carte.';
+  if(!g.res.length)$('rList').textContent='Aucun geste détecté pendant la manche.';
+  st.game=null;show('recap');
+}
+$('tapL').onclick=()=>{if(st.armed)fire('skip');setTimeout(()=>{st.armed=true},300)};
+$('tapR').onclick=()=>{if(st.armed)fire('ok');setTimeout(()=>{st.armed=true},300)};
+$('back').onclick=()=>show('lab');$('again').onclick=()=>$('play').click();
+}
+</script>
+</body>
+</html>
