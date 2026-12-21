@@ -1,7 +1,7 @@
 /* La violetterie – appli web, un seul fichier de logique, aucun serveur. */
 'use strict';
 (() => {
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const C = {bg:'#f7f0ff',ink:'#2d1650',vio:'#7c3aed',viod:'#5b21b6',viol:'#e9ddff',pinkt:'#e0287f',pink:'#ff4fa3',pinkl:'#ffd3e8',cyan:'#38d6ec',cyanl:'#c9f4fa',mint:'#2ed3a0',mintl:'#c8f5e6',sun:'#ffd75e',orange:'#ff9f43'};
@@ -16,8 +16,9 @@ const LS = {
 };
 const S = Object.assign({thr:35, inv:false, sound:true, vib:true, tap:false, adult:false, banned:[]}, LS.get('settings', {}));
 let MY = LS.get('themes', []);
-const SETUP = Object.assign({mode:'solo', players:[], teams:[{name:'Les Fêtards', players:[]}, {name:'Les Mimosas', players:[]}], dur:60, tours:1, penalty:false,
+const SETUP = Object.assign({mode:'solo', players:[], level:2, consMode:'card', final:true, gold:true, teams:[{name:'Les Fêtards', players:[]}, {name:'Les Mimosas', players:[]}], dur:60, tours:1, penalty:false,
   sel:['animaux','metiers','quotidien','personnages','objets','expressions'], mix:50, mixCons:false}, LS.get('setup', {}));
+if (SETUP.mixCons && !LS.get('setup', {}).consMode) SETUP.consMode = 'mix';
 let SEEN = LS.get('seen', []);
 let G = LS.get('game', null);
 const saveS = () => LS.set('settings', S), saveMY = () => LS.set('themes', MY), saveSetup = () => LS.set('setup', SETUP), saveG = () => G ? LS.set('game', G) : LS.del('game');
@@ -34,7 +35,13 @@ const CONS = {
 const consIco = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${CONS[n][1]}</svg>`;
 const consChip = (n, attrs = '') => `<${attrs ? 'button' : 'span'} class="cons" style="background:${CONS[n][0]}" ${attrs}>${consIco(n)}${n}</${attrs ? 'button' : 'span'}>`;
 const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[«»"'’.,!?…:;()-]/g, ' ').replace(/\s+/g, ' ').trim();
-const CLASSICS = (window.CLASSIC || []).map(t => ({...t, cards: t.cards.split(';').map(s => s.trim()).filter(Boolean).map(s => { const [tx, c] = s.split('|'); return {t: tx.trim(), c: c || t.cons, fixed: !!c}; })}));
+const CLASSICS = (window.CLASSIC || []).map(t => {
+  const d2 = new Set((t.d2 || '').split(';')), d3 = new Set((t.d3 || '').split(';'));
+  return {...t, cards: t.cards.split(';').map(s => s.trim()).filter(Boolean).map(s => { const [tx, c] = s.split('|'), x = tx.trim(); return {t: x, c: c || t.cons, fixed: !!c, lvl: d3.has(x) ? 3 : d2.has(x) ? 2 : 1}; })};
+});
+const LEVELS = [['Facile', 'Les cartes les plus simples : idéal avec des enfants ou en fin de soirée'], ['Normal', 'Cartes faciles et moyennes'], ['Expert', 'Toutes les cartes, même les plus tordues']];
+const CMODES = [['card', 'Par carte', 'Chaque carte garde la contrainte qui lui va le mieux'], ['mix', 'Mélangées', 'Les cartes classiques tombent au hasard en mime, description ou imitation'], ['round', 'Une par manche', 'Chaque manche a sa contrainte : « tout en mime », « tout en imitation »…']];
+const lvlOk = c => c.lvl <= (SETUP.level || 2) && !S.banned.includes(norm(c.t));
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -142,6 +149,7 @@ function tone(f1, f2, d, type = 'sine', vol = .22, delay = 0) {
 }
 const SFX = {
   ok() { tone(660, 880, .1, 'triangle'); tone(990, 1320, .16, 'triangle', .22, .09); },
+  gold() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, .12, 'triangle', .18, i * .07)); },
   skip() { tone(420, 240, .22, 'sine', .25); },
   tick() { tone(1250, 1250, .05, 'square', .07); },
   go() { tone(700, 1400, .2, 'triangle', .25); },
@@ -265,7 +273,7 @@ const solo = () => SETUP.mode !== 'teams';
 const roundsPerTeam = () => SETUP.tours * Math.max(1, ...SETUP.teams.map(t => t.players.length));
 const totalRounds = () => solo() ? SETUP.players.length * SETUP.tours : roundsPerTeam() * SETUP.teams.length;
 R.teams = () => {
-  const tot = totalRounds(), mins = Math.round(tot * (SETUP.dur + 40) / 60);
+  const nf = SETUP.final ? (solo() ? SETUP.players.length : SETUP.teams.length) : 0, tot = totalRounds() + nf, mins = Math.round((totalRounds() * (SETUP.dur + 40) + nf * (Math.min(30, SETUP.dur) + 40)) / 60);
   const modeSeg = `<div class="seg" role="group" aria-label="Façon de jouer">${[['solo', 'Chacun pour soi'], ['teams', 'En équipes']].map(([v, l]) => `<button data-a="mode" data-v="${v}" aria-pressed="${SETUP.mode === v || (v === 'solo' && solo())}" style="flex:1">${l}</button>`).join('')}</div>`;
   const soloCard = `<div class="card team"><div class="tn">${blobSvg(C.pink, {face: 'smile'}, '', 'width:38px;height:38px;flex:none')}<b class="ft" style="font-size:21px;flex:1">Les joueurs</b><span class="tag">${plural(SETUP.players.length, 'joueur')}</span></div>
       <div class="chips">${SETUP.players.map((p, j) => `<span class="pl" style="background:${[C.pinkl, C.cyanl, C.mintl, C.viol][j % 4]}">${esc(p)}<button data-a="delp" data-i="solo" data-j="${j}" aria-label="Retirer ${esc(p)}">×</button></span>`).join('')}</div>
@@ -286,6 +294,8 @@ R.teams = () => {
       <div><b>Durée d’une manche</b><div class="seg" style="margin-top:8px">${[30, 45, 60, 90].map(d => `<button data-a="dur" data-v="${d}" aria-pressed="${SETUP.dur === d}">${d} s</button>`).join('')}</div></div>
       <div class="row" style="justify-content:space-between"><b>Tours de table</b><div class="step"><button data-a="tours" data-v="-1" aria-label="Un tour de moins">–</button><b>${SETUP.tours}</b><button data-a="tours" data-v="1" aria-label="Un tour de plus">+</button></div></div>
       <p class="muted">Chaque joueur devine au moins ${plural(SETUP.tours, 'fois', 'fois')} : ${plural(tot, 'manche')} en tout, environ ${mins} minutes.</p>
+      <div class="opt" style="padding:4px 0"><div><b>Manche finale ×2</b><span>Un dernier tour de 30 s où chaque carte vaut double. Le dernier du classement commence.</span></div>${sw('final', SETUP.final, 'Manche finale à points doublés')}</div>
+      <div class="opt" style="padding:4px 0"><div><b>Cartes dorées</b><span>De temps en temps, une carte bonus vaut 3 points</span></div>${sw('gold', SETUP.gold, 'Cartes dorées')}</div>
       <div class="opt" style="padding:4px 0"><div><b>Passer une carte coûte 1 point</b><span>Sinon, passer est gratuit</span></div>${sw('penalty', SETUP.penalty, 'Passer une carte coûte 1 point')}</div>
     </div>
     <div class="grow"></div>
@@ -295,7 +305,7 @@ R.teams = () => {
 /* --- Thèmes --- */
 function poolCounts() {
   let cl = 0, my = 0;
-  for (const t of CLASSICS) if (SETUP.sel.includes(t.id) && (!t.adult || S.adult)) cl += t.cards.length;
+  for (const t of CLASSICS) if (SETUP.sel.includes(t.id) && (!t.adult || S.adult)) cl += t.cards.filter(lvlOk).length;
   for (const t of MY) if (SETUP.sel.includes('my:' + t.id)) my += t.cards.length;
   return {cl, my};
 }
@@ -309,11 +319,16 @@ R.themes = () => {
   const classics = CLASSICS.map(t => {
     if (t.adult && !S.adult) return `<button class="tile locked" data-a="go" data-s="settings"><span class="chip" style="background:${C.ink};color:#fff">18+</span><span style="flex:1"><b>${esc(t.name)}</b><small>Masqué : à activer dans les réglages</small></span></button>`;
     const on = SETUP.sel.includes(t.id);
-    return `<button class="tile" data-a="sel" data-v="${t.id}" aria-pressed="${on}"><span class="ico" style="background:${CONS[t.cons][0]}">${consIco(t.cons)}</span><span><b>${t.adult ? '18+ ' : ''}${esc(t.name)}</b><small>${t.cons} · ${t.cards.length}</small></span></button>`;
+    return `<button class="tile" data-a="sel" data-v="${t.id}" aria-pressed="${on}"><span class="ico" style="background:${CONS[t.cons][0]}">${consIco(t.cons)}</span><span><b>${t.adult ? '18+ ' : ''}${esc(t.name)}</b><small>${t.cons} · ${t.cards.filter(lvlOk).length}</small></span></button>`;
   }).join('');
   $('themes').innerHTML = `<div class="scr">${head('Thèmes', 'teams')}${mine}
     <p class="tag" style="font-size:15px;color:${C.ink}">Thèmes classiques</p><div class="tgrid">${classics}</div>
-    <div class="card"><div class="opt" style="padding:0"><div><b>Contraintes mélangées</b><span>Les cartes classiques tombent au hasard en mime, description ou imitation</span></div>${sw('mixCons', SETUP.mixCons, 'Contraintes mélangées')}</div></div>
+    <div class="card" style="display:flex;flex-direction:column;gap:8px"><b>Difficulté</b>
+      <div class="seg">${LEVELS.map(([l], i) => `<button data-a="level" data-v="${i + 1}" aria-pressed="${SETUP.level === i + 1}" style="flex:1">${l}</button>`).join('')}</div>
+      <p class="muted">${LEVELS[SETUP.level - 1][1]}. Vos private jokes sont toujours dans la pioche.</p></div>
+    <div class="card" style="display:flex;flex-direction:column;gap:8px"><b>Contraintes</b>
+      <div class="seg">${CMODES.map(([v, l]) => `<button data-a="cmode" data-v="${v}" aria-pressed="${SETUP.consMode === v}" style="flex:1;padding:0 8px">${l}</button>`).join('')}</div>
+      <p class="muted">${CMODES.find(m => m[0] === SETUP.consMode)[2]}.</p></div>
     ${my && cl ? `<div class="card"><div class="row" style="justify-content:space-between;font-weight:800"><span>Part de private jokes</span><span style="color:${C.pinkt}" id="mixV">${SETUP.mix} %</span></div>
       <input type="range" min="10" max="90" step="10" value="${SETUP.mix}" data-in="mix" aria-label="Part de private jokes">
       <p class="muted">Pioche : ${plural(my, 'private joke')} + ${plural(cl, 'classique')}</p></div>` : `<p class="muted" style="text-align:center">Pioche : ${plural(my + cl, 'carte')}</p>`}
@@ -326,11 +341,11 @@ function buildPiles() {
   const rank = new Map(SEEN.map((k, i) => [k, i])), keys = new Set(), cl = [], my = [], banned = new Set(S.banned);
   const mixFor = t => t.id === 'personnages' ? ['Imiter', 'Mimer', 'Décrire'] : ['Mimer', 'Décrire', 'Imiter'];
   for (const t of CLASSICS) if (SETUP.sel.includes(t.id) && (!t.adult || S.adult)) for (const c of t.cards) {
-    const k = norm(c.t); if (keys.has(k) || banned.has(k)) continue; keys.add(k);
-    cl.push({t: c.t, c: SETUP.mixCons && t.id !== 'expressions' && !c.fixed ? pick(mixFor(t)) : c.c, th: t.name, s: 'cl'});
+    const k = norm(c.t); if (keys.has(k) || banned.has(k) || !lvlOk(c)) continue; keys.add(k);
+    cl.push({t: c.t, c: SETUP.consMode === 'mix' && t.id !== 'expressions' && !c.fixed ? pick(mixFor(t)) : c.c, th: t.name, s: 'cl', f: c.fixed ? 1 : 0});
   }
   for (const t of MY) if (SETUP.sel.includes('my:' + t.id)) for (const c of t.cards) {
-    const k = norm(c.t); if (keys.has(k)) continue; keys.add(k); my.push({t: c.t, c: c.c, th: t.name, s: 'my'});
+    const k = norm(c.t); if (keys.has(k) || banned.has(k)) continue; keys.add(k); my.push({t: c.t, c: c.c, th: t.name, s: 'my'});
   }
   const order = a => shuffle(a).map((c, i) => [c, rank.has(norm(c.t)) ? rank.get(norm(c.t)) : -1, i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0]);
   return {cl: order(cl), my: order(my)};
@@ -339,7 +354,8 @@ function startGame() {
   const order = [], src = solo() ? SETUP.players.map(p => ({name: p, players: [p]})) : SETUP.teams;
   const n = solo() ? SETUP.tours : roundsPerTeam();
   for (let r = 0; r < n; r++) src.forEach((t, ti) => order.push({ti, pi: r % Math.max(1, t.players.length)}));
-  G = {solo: solo(), teams: src.map((t, i) => ({name: t.name, players: [...t.players], score: 0, ci: i % TEAMC.length})), dur: SETUP.dur, penalty: SETUP.penalty, mix: SETUP.mix,
+  if (SETUP.final) src.forEach((t, ti) => order.push({ti, pi: n % Math.max(1, t.players.length), fin: 1}));
+  G = {solo: solo(), consMode: SETUP.consMode, gold: SETUP.gold, teams: src.map((t, i) => ({name: t.name, players: [...t.players], score: 0, ci: i % TEAMC.length})), dur: SETUP.dur, penalty: SETUP.penalty, mix: SETUP.mix,
     order, ri: 0, piles: buildPiles(), rounds: [], passed: {}, done: false, cur: null};
   saveG(); show('pass');
 }
@@ -348,11 +364,16 @@ const guesser = r => G.teams[r.ti].players[r.pi] || 'Quelqu’un';
 
 R.pass = () => {
   if (!G) return show('home');
+  if (curRound().fin && !G.finSorted) { const rest = G.order.slice(G.ri).sort((a, b) => G.teams[a.ti].score - G.teams[b.ti].score); G.order.splice(G.ri, rest.length, ...rest); G.finSorted = true; saveG(); }
+  if (G.consMode === 'round' && !curRound().rc) { const x = Math.random(); curRound().rc = x < .5 ? 'Mimer' : x < .8 ? 'Décrire' : 'Imiter'; saveG(); }
   const r = curRound(), tm = G.teams[r.ti], who = guesser(r), [col] = TEAMC[tm.ci];
+  const RC = {Mimer: 'Manche tout en mime : gestes uniquement, aucun son', 'Décrire': 'Manche tout en description : parler sans dire les mots', Imiter: 'Manche tout en imitation : voix et attitude'};
+  const banner = (r.fin ? `<div class="note" style="background:${C.sun}"><span class="ft" style="font-size:20px">★</span><span><b>Manche finale !</b> ${roundDur(r)} secondes, chaque carte vaut 2 points${G.gold ? ' (6 pour une carte dorée)' : ''}. Le dernier du classement commence.</span></div>` : '')
+    + (r.rc ? `<div class="note" style="background:${CONS[r.rc][0]}">${consIco(r.rc).replace('<svg', '<svg width="24" height="24"')}<span><b>${RC[r.rc]}.</b> Les cartes qui ne s’y prêtent pas gardent leur propre contrainte.</span></div>` : '');
   const others = tm.players.filter((p, i) => i !== r.pi);
   const helpers = G.solo ? 'Tous les autres font' : others.length ? others.map(esc).join(', ').replace(/, ([^,]*)$/, ' et $1') + (others.length > 1 ? ' font' : ' fait') : 'Les autres font';
   $('pass').innerHTML = `<div class="scr">
-    <div class="row" style="justify-content:space-between"><span class="chip" style="background:#fff;color:${C.vio}">Manche ${G.ri + 1} sur ${G.order.length}</span><button class="link" data-a="go" data-s="home">Quitter</button></div>
+    <div class="row" style="justify-content:space-between"><span class="chip" style="background:${r.fin ? C.sun : '#fff'};color:${r.fin ? C.ink : C.vio}">${r.fin ? 'Manche finale ×2' : `Manche ${G.ri + 1} sur ${G.order.length}`}</span><button class="link" data-a="go" data-s="home">Quitter</button></div>${banner}
     <div class="score${G.teams.length > 4 ? ' sm' : ''}">${G.teams.map((t, i) => `<div class="${i === r.ti ? 'on' : ''}"><span>${esc(t.name)}</span><b>${t.score}</b></div>`).join('')}</div>
     <div class="card grow" style="background:linear-gradient(180deg,#fff,${C.pinkl});box-shadow:0 6px 0 #ffc2dd;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:22px 18px">
       <p class="tag" style="font-size:16px">Le téléphone passe à</p>
@@ -366,15 +387,18 @@ R.pass = () => {
 };
 
 /* --- Manche --- */
+const roundDur = r => r.fin ? Math.min(30, G.dur) : G.dur;
+const shownCons = c => { const rc = curRound().rc; return rc && c.s === 'cl' && !c.f && c.c !== 'Compléter' ? rc : c.c; };
 async function startRound() {
   unlock();
   const perm = await sensors();
-  RD = {res: [], card: null, phase: 'wait', t0: 0, left: G.dur, flashT: 0, perm, waitT: performance.now(), posT: 0, quitT: 0};
+  const rr = curRound();
+  RD = {dur: roundDur(rr), mult: rr.fin ? 2 : 1, res: [], card: null, phase: 'wait', t0: 0, left: roundDur(rr), flashT: 0, perm, waitT: performance.now(), posT: 0, quitT: 0};
   st.armed = true; st.ref = null;
   show('game'); lastRot = null; orient(true);
   const tap = S.tap || perm !== 'ok';
   $('tapL').hidden = $('tapR').hidden = $('gTapHint').hidden = !tap;
-  $('gQuit').textContent = 'Arrêter'; $('gTimer').textContent = G.dur; $('gTimer').classList.remove('hurry'); $('gProg').firstElementChild.style.transform = 'scaleX(1)';
+  $('gQuit').textContent = 'Arrêter'; $('gTimer').textContent = RD.dur; $('gTimer').classList.remove('hurry'); $('gTimer').classList.toggle('x2', RD.mult > 1); $('gProg').firstElementChild.style.transform = 'scaleX(1)';
   wake();
   waitScreen();
 }
@@ -412,36 +436,39 @@ function drawCard() {
 function nextCard() {
   const c = drawCard(); RD.card = c;
   if (!c) { $('game').className = 'play'; setWord('Plus de cartes !'); return setTimeout(() => timeUp(true), 1200); }
-  RD.phase = 'play'; $('game').className = 'play';
-  $('gCons').outerHTML = `<span class="cons" id="gCons" style="background:${CONS[c.c][0]}">${consIco(c.c)}${c.c}</span>`;
-  $('gTheme').textContent = c.th;
+  c.show = shownCons(c); c.gold = G.gold && Math.random() < .08 ? 1 : 0;
+  RD.phase = 'play'; $('game').className = c.gold ? 'play gold' : 'play';
+  $('gCons').outerHTML = `<span class="cons" id="gCons" style="background:${CONS[c.show][0]}">${consIco(c.show)}${c.show}</span>`;
+  $('gTheme').textContent = c.gold ? `★ Carte dorée +${3 * RD.mult}` : (RD.mult > 1 ? '×2 · ' : '') + c.th;
+  $('gTheme').classList.toggle('goldc', !!c.gold);
+  if (c.gold) SFX.gold();
   setWord(c.t); $('gWord').classList.remove('pop'); void $('gWord').offsetWidth; $('gWord').classList.add('pop');
   const k = norm(c.t), i = SEEN.indexOf(k); if (i >= 0) SEEN.splice(i, 1); SEEN.push(k); if (SEEN.length > 900) SEEN.splice(0, SEEN.length - 900);
 }
 let lastSec = 0;
 function tick() {
   if (!RD || RD.phase === 'over') return;
-  RD.left = G.dur - (performance.now() - RD.t0) / 1000;
+  RD.left = RD.dur - (performance.now() - RD.t0) / 1000;
   const s = Math.max(0, Math.ceil(RD.left));
   $('gTimer').textContent = s; $('gTimer').classList.toggle('hurry', s <= 5);
-  $('gProg').firstElementChild.style.transform = `scaleX(${Math.max(0, RD.left / G.dur)})`;
+  $('gProg').firstElementChild.style.transform = `scaleX(${Math.max(0, RD.left / RD.dur)})`;
   if (s <= 5 && s > 0 && s !== lastSec) SFX.tick();
   lastSec = s;
   if (RD.left <= 0) timeUp();
 }
 function flash(kind) {
   const r = curRound(), [col, dark] = TEAMC[G.teams[r.ti].ci];
-  const found = RD.res.filter(x => x.k === 'ok').length;
+  const found = RD.res.filter(x => x.k === 'ok').length, lastR = RD.res[RD.res.length - 1] || {};
   $('gFlash').innerHTML = kind === 'ok'
-    ? `${blobSvg(col === C.mint ? C.vio : col, {dark: col === C.mint ? C.viod : dark, face: 'laugh', arms: 'up'})}<div><b>Trouvé !</b><p style="font-weight:800;font-size:min(5vmin,24px)">+1 · ${plural(found, 'carte trouvée', 'cartes trouvées')}</p></div>`
+    ? `${blobSvg(col === C.mint ? C.vio : col, {dark: col === C.mint ? C.viod : dark, face: 'laugh', arms: 'up', crown: !!lastR.gold})}<div><b>${lastR.gold ? 'En or !' : 'Trouvé !'}</b><p style="font-weight:800;font-size:min(5vmin,24px)">+${lastR.v || 1} · ${plural(found, 'carte trouvée', 'cartes trouvées')}</p></div>`
     : kind === 'skip' ? `${blobSvg(C.vio, {face: 'wink', arms: 'mime'})}<div><b>Passé</b><p style="font-weight:800;font-size:min(5vmin,24px)">${G.penalty ? '−1 · ' : ''}la carte repart dans la pioche</p></div>`
     : `${blobSvg(col, {dark, face: 'wow', arms: 'up'})}<div><b>Temps écoulé !</b><p style="font-weight:800;font-size:min(5vmin,24px)">${plural(found, 'carte trouvée', 'cartes trouvées')} · rendez le téléphone</p></div>`;
   $('game').className = kind;
 }
 function answer(kind) {
   const c = RD.card; if (!c) return;
-  RD.res.push({t: c.t, c: c.c, th: c.th, s: c.s, k: kind});
-  if (kind === 'skip') G.piles[c.s].push(c);
+  RD.res.push({t: c.t, c: c.show || c.c, th: c.th, s: c.s, k: kind, v: (c.gold ? 3 : 1) * RD.mult, gold: c.gold});
+  if (kind === 'skip') { delete c.gold; delete c.show; G.piles[c.s].push(c); }
   RD.card = null; RD.phase = 'flash'; RD.flashT = performance.now();
   kind === 'ok' ? (SFX.ok(), buzz(60)) : (SFX.skip(), buzz([30, 40, 30]));
   flash(kind);
@@ -454,7 +481,7 @@ function onNeutral() {
 function timeUp(early) {
   if (!RD || RD.phase === 'over') return;
   clearInterval(RD.tick);
-  if (RD.card) G.piles[RD.card.s].unshift(RD.card); // la carte affichée à la fin ne compte pas
+  if (RD.card) { delete RD.card.gold; delete RD.card.show; G.piles[RD.card.s].unshift(RD.card); } // la carte affichée à la fin ne compte pas
   RD.card = null; RD.phase = 'over'; SFX.end(); buzz([200, 80, 200]);
   if (!early) flash('end');
   setTimeout(endRound, early ? 300 : 1600);
@@ -475,16 +502,16 @@ $('gQuit').onclick = e => {
 };
 
 /* --- Récap --- */
-const pts = res => res.filter(x => x.k === 'ok').length - (G.penalty ? res.filter(x => x.k === 'skip').length : 0);
+const pts = res => res.filter(x => x.k === 'ok').reduce((a, x) => a + (x.v || 1), 0) - (G.penalty ? res.filter(x => x.k === 'skip').length : 0);
 R.recap = () => {
   if (!G || !G.cur) return show(G ? 'pass' : 'home');
   const r = curRound(), tm = G.teams[r.ti], res = G.cur.res, found = res.filter(x => x.k === 'ok').length, p = pts(res);
   const last = G.ri + 1 >= G.order.length;
   $('recap').innerHTML = `<div class="scr">
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="tag" style="font-size:15px">Manche de ${esc(guesser(r))}${G.solo ? '' : ' · ' + esc(tm.name)}</p><h1>${plural(found, 'trouvée')}</h1></div>
+    <div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="tag" style="font-size:15px">${r.fin ? 'Finale ×2 · ' : ''}Manche de ${esc(guesser(r))}${G.solo ? '' : ' · ' + esc(tm.name)}</p><h1>${plural(found, 'trouvée')}</h1></div>
       <span class="ft" style="flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:99px;background:${p > 0 ? C.mint : C.viol};box-shadow:0 5px 0 ${p > 0 ? '#1fb184' : '#c9b3f5'};font-size:26px">${p > 0 ? '+' : ''}${p}</span></div>
     ${res.length ? `<p>Le capteur s’est trompé ? Touchez l’étiquette pour corriger. Une carte nulle ? <b>×</b> la retire du jeu pour de bon.</p>
-    <div class="list">${res.map((x, i) => `<div class="li" style="${x.ban ? 'opacity:.55' : ''}"><button class="x" data-a="ban" data-i="${i}" aria-label="${x.ban ? 'Remettre' : 'Retirer du jeu'} ${esc(x.t)}">${x.ban ? '↺' : '×'}</button><div class="tx"><b style="${x.ban ? 'text-decoration:line-through' : ''}">${esc(x.t)}</b><small>${x.ban ? 'Retirée du jeu' : esc(x.th)}</small></div><button class="res ${x.k}" data-a="flip" data-i="${i}" aria-label="${esc(x.t)} : ${x.k === 'ok' ? 'trouvé' : 'passé'}, toucher pour corriger">${x.k === 'ok' ? 'Trouvé' : 'Passé'}</button></div>`).join('')}</div>`
+    <div class="list">${res.map((x, i) => `<div class="li" style="${x.ban ? 'opacity:.55' : ''}"><button class="x" data-a="ban" data-i="${i}" aria-label="${x.ban ? 'Remettre' : 'Retirer du jeu'} ${esc(x.t)}">${x.ban ? '↺' : '×'}</button><div class="tx"><b style="${x.ban ? 'text-decoration:line-through' : ''}">${esc(x.t)}</b><small>${x.ban ? 'Retirée du jeu' : esc(x.th)}</small>${(x.v || 1) > 1 && !x.ban ? ` <span class="chip" style="background:${x.gold ? C.sun : C.viol};padding:2px 8px;font-size:12px;margin-top:2px">${x.gold ? '★ dorée ' : ''}${x.k === 'ok' ? '+' + x.v : x.v + ' pts'}</span>` : ''}</div><button class="res ${x.k}" data-a="flip" data-i="${i}" aria-label="${esc(x.t)} : ${x.k === 'ok' ? 'trouvé' : 'passé'}, toucher pour corriger">${x.k === 'ok' ? 'Trouvé' : 'Passé'}</button></div>`).join('')}</div>`
     : `<div class="card" style="text-align:center">Aucune carte jouée pendant cette manche.</div>`}
     <div class="bar" style="flex-wrap:wrap;gap:4px 16px">${G.teams.map((t, i) => `<span>${esc(t.name)} <b>${t.score + (i === r.ti ? p : 0)}</b></span>`).join('')}</div>
     <div class="grow"></div>
@@ -789,6 +816,8 @@ const A = {
   delp: el => { (el.dataset.i === 'solo' ? SETUP.players : SETUP.teams[+el.dataset.i].players).splice(+el.dataset.j, 1); saveSetup(); rerender(); },
   dur: el => { SETUP.dur = +el.dataset.v; saveSetup(); rerender(); },
   tours: el => { SETUP.tours = Math.max(1, Math.min(5, SETUP.tours + +el.dataset.v)); saveSetup(); rerender(); },
+  level: el => { SETUP.level = +el.dataset.v; saveSetup(); rerender(); },
+  cmode: el => { SETUP.consMode = el.dataset.v; saveSetup(); rerender(); },
   mode: el => { SETUP.mode = el.dataset.v; saveSetup(); rerender(); },
   ban: el => { const x = G.cur.res[+el.dataset.i]; x.ban = !x.ban; saveG(); rerender(); },
   unban: () => { S.banned = []; saveS(); toast('Toutes les cartes retirées reviennent dans le jeu'); rerender(); },
@@ -849,7 +878,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('input', e => {
   const el = e.target, k = el.dataset && el.dataset.in; if (!k) return;
   if (k === 'tname') { SETUP.teams[+el.dataset.i].name = el.value; saveSetup(); }
-  else if (k === 'penalty' || k === 'mixCons') { SETUP[k] = el.checked; saveSetup(); }
+  else if (['penalty', 'final', 'gold'].includes(k)) { SETUP[k] = el.checked; saveSetup(); if (k === 'final') rerender(); }
   else if (k === 'mix') { SETUP.mix = +el.value; $('mixV').textContent = SETUP.mix + ' %'; saveSetup(); }
   else if (k === 'thr') { S.thr = +el.value; $('thrV').textContent = S.thr + '°'; saveS(); }
   else if (['sound', 'vib', 'inv', 'tap', 'adult'].includes(k)) { S[k] = el.checked; saveS(); if (k === 'sound' && el.checked) { unlock(); SFX.ok(); } }
