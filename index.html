@@ -5,264 +5,188 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#ff4a2f">
+<meta name="apple-mobile-web-app-title" content="Front de Potes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f7f0ff">
+<meta name="description" content="Le téléphone sur le front, vos private jokes à l'écran, 60 secondes pour tout faire deviner.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
-<title>Prototype inclinaison</title>
-<link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=DM+Sans:wght@400;700&display=swap" rel="stylesheet">
+<link rel="icon" href="icon-192.png">
+<title>Front de Potes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#ff4a2f;--ink:#170806;--card:#fffaf2;--sun:#ffd23f;--ok:#19b36b;--skip:#ff9a1f}
+:root{--bg:#f7f0ff;--ink:#2d1650;--vio:#7c3aed;--viod:#5b21b6;--viol:#e9ddff;--pinkt:#e0287f;--pink:#ff4fa3;--pinkl:#ffd3e8;--cyan:#38d6ec;--cyanl:#c9f4fa;--mint:#2ed3a0;--mintl:#c8f5e6;--sun:#ffd75e;--orange:#ff9f43;
+  --ft:"Fredoka","Nunito",system-ui,sans-serif;--fb:"Nunito",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.45 "DM Sans",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overflow:hidden}
-.big{font-family:"Bowlby One","Arial Black",Impact,sans-serif;font-weight:400;line-height:1.05}
-section{position:fixed;top:0;left:0;right:0;height:100%;height:100dvh;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:12px;overflow:auto}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 var(--fb);-webkit-tap-highlight-color:transparent;overflow:hidden;-webkit-text-size-adjust:100%}
+button,input,textarea,select{font:inherit;color:inherit}
+a{color:var(--vio)}
+section{position:fixed;top:0;left:0;right:0;height:100%;height:100dvh;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch}
 section[hidden]{display:none}
-h1{font-size:clamp(30px,8vw,44px);margin:0}
+.scr{max-width:480px;min-height:100%;margin:0 auto;padding:max(22px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:14px}
+.grow{flex:1 1 auto}
+.foot{position:sticky;bottom:0;display:flex;flex-direction:column;gap:10px;padding-top:10px;background:linear-gradient(rgba(247,240,255,0),var(--bg) 18px)}
+h1,h2,.ft{font-family:var(--ft);font-weight:700;line-height:1.05;margin:0}
+h1{font-size:34px}h2{font-size:22px}
 p{margin:0}
-button{font:inherit;font-weight:700;min-height:48px;border:3px solid var(--ink);border-radius:14px;background:var(--card);color:var(--ink);padding:8px 16px}
-button.go{background:var(--sun);box-shadow:0 5px 0 var(--ink);font-size:19px}
-button.go:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}
-.panel{background:var(--card);border:3px solid var(--ink);border-radius:18px;padding:14px}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.row>*{flex:1 1 auto}
-label{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:700}
-input[type=range]{flex:1;accent-color:var(--ink)}
-input[type=checkbox]{width:24px;height:24px;accent-color:var(--ink)}
-.muted{font-size:14px;opacity:.75}
-.err{background:var(--ink);color:#fff;border-radius:12px;padding:10px 14px}
-/* jauge */
-.gauge{position:relative;height:46px;border:3px solid var(--ink);border-radius:99px;background:linear-gradient(90deg,var(--ok) 0 var(--l),#fff var(--l) var(--r),var(--skip) var(--r) 100%);overflow:hidden}
-.gauge i{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:var(--ink);left:50%}
-.gauge span{position:absolute;top:50%;transform:translateY(-50%);font-weight:700;font-size:13px}
-.state{font-size:28px;text-align:center}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
-.stats div{background:var(--card);border:3px solid var(--ink);border-radius:14px;padding:6px}
-.stats b{display:block;font-size:26px}
-/* jeu */
-#game{background:var(--card);align-items:center;justify-content:center;text-align:center;transition:background .12s}
-#game.ok{background:var(--ok)}
-#game.skip{background:var(--skip)}
-#gTimer{position:absolute;top:max(10px,env(safe-area-inset-top));left:0;right:0;font-size:28px}
-#gWord{width:92%;font-size:60px;white-space:nowrap;overflow-wrap:normal;word-break:normal;hyphens:none;text-wrap:balance}
-#gHint{position:absolute;bottom:max(10px,env(safe-area-inset-bottom));left:0;right:0;font-weight:700;opacity:.7}
-#rotate{position:absolute;inset:0;background:var(--ink);color:#fff;display:none;place-items:center;text-align:center;padding:24px;font-size:22px}
-#game.flat #rotate{display:grid}
-.tapL,.tapR{position:absolute;top:0;bottom:0;width:50%;background:transparent;border:0;border-radius:0}
+.head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px}
+.round{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:99px;background:#fff;box-shadow:0 4px 0 var(--viol);border:0;padding:0;cursor:pointer}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:60px;border-radius:99px;border:0;padding:0 22px;font-family:var(--ft);font-weight:600;font-size:19px;text-align:center;cursor:pointer;text-decoration:none;
+  background:linear-gradient(180deg,#9a62ff,var(--vio));color:#fff;box-shadow:0 6px 0 var(--viod);transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 var(--viod)}
+.btn.pink{background:linear-gradient(180deg,#ff7dbb,var(--pink));color:var(--ink);box-shadow:0 6px 0 #d63384}
+.btn.pink:active{box-shadow:0 2px 0 #d63384}
+.btn.ghost{background:#fff;color:var(--vio);box-shadow:0 5px 0 var(--viol)}
+.btn.ghost:active{box-shadow:0 1px 0 var(--viol)}
+.btn.soft{background:var(--viol);color:var(--viod);box-shadow:none;min-height:48px;font-size:16px}
+.btn.small{min-height:46px;font-size:16px;padding:0 16px}
+.btn[disabled]{opacity:.45;pointer-events:none}
+.row{display:flex;gap:10px;align-items:center}
+.row>.btn{flex:1}
+.link{background:none;border:0;padding:8px;font-weight:800;color:var(--vio);text-decoration:underline;cursor:pointer;font-size:15px}
+.card{background:#fff;border-radius:28px;box-shadow:0 6px 0 var(--viol);padding:16px}
+.muted{color:#6b5a8a;font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:5px 12px;font-weight:800;font-size:14px;white-space:nowrap;background:var(--viol);border:0;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.tag{font-size:13px;font-weight:800;color:var(--vio)}
+.cons{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:4px 12px 4px 6px;font-weight:800;font-size:14px;white-space:nowrap;border:0;color:var(--ink)}
+.cons svg{width:24px;height:24px;flex:none}
+input[type=text],textarea,select{width:100%;border:0;border-radius:20px;background:var(--bg);padding:12px 16px;font-size:16px;outline:none;box-shadow:inset 0 0 0 2px transparent}
+input[type=text]:focus,textarea:focus,select:focus{box-shadow:inset 0 0 0 2px var(--vio)}
+textarea{resize:vertical;min-height:88px;line-height:1.5}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{border:0;border-radius:99px;min-height:44px;min-width:56px;padding:0 14px;background:var(--viol);font-weight:800;color:var(--ink);cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--vio);color:#fff}
+.step{display:flex;align-items:center;gap:6px;background:var(--bg);border-radius:99px;padding:4px}
+.step button{width:40px;height:40px;border-radius:99px;border:0;background:#fff;font-size:20px;font-weight:800;color:var(--vio);cursor:pointer}
+.step b{min-width:34px;text-align:center;font-family:var(--ft);font-size:22px}
+.sw{position:relative;flex:none;width:54px;height:32px}
+.sw input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.sw i{position:absolute;inset:0;border-radius:99px;background:var(--viol);transition:background .15s;pointer-events:none}
+.sw i:after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:99px;background:#fff;box-shadow:0 2px 4px rgba(45,22,80,.25);transition:transform .15s}
+.sw input:checked+i{background:var(--mint)}
+.sw input:checked+i:after{transform:translateX(22px)}
+.sw input:focus-visible+i{outline:3px solid var(--vio);outline-offset:2px}
+.opt{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:2px solid var(--bg)}
+.opt:last-child{border-bottom:0}
+.opt>div{flex:1}
+.opt b{display:block;font-size:17px}
+.opt span{font-size:13px;color:var(--vio);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--vio);height:32px}
+.team{display:flex;flex-direction:column;gap:10px}
+.team .tn{display:flex;align-items:center;gap:10px}
+.team .tn input{font-family:var(--ft);font-weight:600;font-size:21px;background:transparent;padding:4px 6px;border-radius:12px}
+.pl{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:6px 8px 6px 14px;font-weight:800;font-size:15px}
+.pl button{border:0;background:rgba(255,255,255,.7);width:24px;height:24px;border-radius:99px;font-weight:800;line-height:1;cursor:pointer;color:var(--ink)}
+.addp{display:flex;gap:8px}
+.addp input{flex:1;padding:9px 14px}
+.addp button{flex:none}
+.dash{border:3px dashed #c9b3f5;background:transparent;border-radius:99px;min-height:54px;font-weight:800;color:var(--vio);cursor:pointer}
+.tgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{position:relative;display:flex;align-items:center;gap:10px;border:0;border-radius:24px;padding:12px;min-height:64px;background:#fff;box-shadow:0 5px 0 var(--viol);text-align:left;cursor:pointer;color:var(--ink)}
+.tile b{display:block;font-family:var(--ft);font-weight:600;font-size:17px;line-height:1.1}
+.tile small{font-size:12px;opacity:.8}
+.tile[aria-pressed=true]{background:linear-gradient(180deg,#9a62ff,var(--vio));color:#fff;box-shadow:0 5px 0 var(--viod)}
+.tile .ico{flex:none;width:34px;height:34px;border-radius:99px;display:grid;place-items:center;background:#fff}
+.tile .ico svg{width:22px;height:22px}
+.tile.big{min-height:104px;flex-direction:column;align-items:flex-start;justify-content:flex-end;background:linear-gradient(160deg,var(--c1),var(--c2));color:#fff;box-shadow:0 5px 0 var(--viol)}
+.tile.big[aria-pressed=false]{opacity:.55;filter:saturate(.6)}
+.tile.big[aria-pressed=true]{box-shadow:0 5px 0 var(--viod)}
+.tile.big .chk{position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:99px;border:3px solid #fff;display:grid;place-items:center}
+.tile.big[aria-pressed=true] .chk{background:#fff}
+.tile.locked{border:3px dashed #c9b3f5;background:transparent;box-shadow:none;grid-column:1/-1;min-height:54px}
+.list{display:flex;flex-direction:column;gap:10px}
+.li{display:flex;align-items:center;gap:10px;background:#fff;border-radius:22px;padding:10px 12px 10px 16px;box-shadow:0 4px 0 var(--viol)}
+.li .tx{flex:1}
+.li .tx b{display:block;font-weight:800;font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+.li .tx small{font-size:13px;color:var(--vio);font-weight:600}
+.li .tx small.dup{color:var(--pinkt)}
+.res{border:0;border-radius:99px;padding:6px 12px;font-weight:800;font-size:14px;cursor:pointer;color:var(--ink);flex:none}
+.res.ok{background:var(--mintl)}.res.skip{background:var(--pinkl)}
+.x{border:0;background:var(--bg);width:34px;height:34px;border-radius:99px;font-size:18px;font-weight:800;color:var(--vio);cursor:pointer;flex:none}
+.note{display:flex;gap:10px;align-items:flex-start;border-radius:22px;padding:12px 16px;font-size:14px;font-weight:600;line-height:1.45;background:var(--viol)}
+.note.pink{background:var(--pinkl)}
+.note svg{flex:none}
+.toast{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:99px;padding:12px 20px;font-weight:800;z-index:50;max-width:90vw;text-align:center;box-shadow:0 6px 20px rgba(45,22,80,.3)}
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.score div{border-radius:24px;padding:10px 14px;background:#fff;box-shadow:0 5px 0 var(--viol)}
+.score div.on{background:var(--pinkl);box-shadow:0 5px 0 #ffb3d6}
+.score b{display:block;font-family:var(--ft);font-size:30px;line-height:1}
+.score span{font-weight:800;font-size:14px}
+.bar{display:flex;justify-content:space-between;align-items:center;background:var(--vio);color:#fff;border-radius:99px;padding:12px 20px;font-weight:800}
+.bar b{font-family:var(--ft);font-size:20px}
+.stat{border-radius:24px;padding:12px 16px;background:#fff;box-shadow:0 5px 0 var(--viol)}
+.stat .tag{display:block}
+.stat b{font-family:var(--ft);font-size:24px;display:block;line-height:1.1}
+.modal{position:fixed;inset:0;background:rgba(45,22,80,.45);display:grid;place-items:end center;z-index:40;padding:16px}
+.modal>div{width:100%;max-width:460px;background:#fff;border-radius:30px;padding:20px;display:flex;flex-direction:column;gap:12px;margin-bottom:env(safe-area-inset-bottom)}
+.gauge{position:relative;height:48px;border-radius:99px;background:linear-gradient(90deg,var(--mint) 0 var(--l),#fff var(--l) var(--r),var(--orange) var(--r) 100%);box-shadow:0 5px 0 var(--viol);overflow:hidden}
+.gauge i{position:absolute;top:6px;bottom:6px;width:8px;margin-left:-4px;border-radius:99px;background:var(--ink);left:50%}
+.gauge span{position:absolute;top:50%;transform:translateY(-50%);font-weight:800;font-size:13px}
+/* --- jeu --- */
+#game{background:var(--bg);overflow:hidden;color:var(--ink);transition:background .1s}
+#game .gtop{position:absolute;top:max(12px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));display:flex;align-items:center;justify-content:space-between;gap:8px}
+#game .gtop>*{flex:1 1 0;display:flex}
+#game .gtop>:last-child{justify-content:flex-end}
+#game .gtop>:nth-child(2){justify-content:center;flex:none}
+#gTimer{width:64px;height:64px;border-radius:99px;display:grid;place-items:center;font-family:var(--ft);font-weight:700;font-size:30px;color:#fff;background:linear-gradient(180deg,#9a62ff,var(--vio));box-shadow:0 5px 0 var(--viod)}
+#gTimer.hurry{background:linear-gradient(180deg,#ff7dbb,var(--pink));box-shadow:0 5px 0 #d63384;color:var(--ink)}
+#gTheme{background:var(--pinkl)}
+#gMid{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#gWord{width:90%;text-align:center;font-family:var(--ft);font-weight:700;line-height:1.02;white-space:nowrap;overflow-wrap:normal;word-break:normal;hyphens:none;text-wrap:balance}
+#gProg{position:absolute;left:max(24px,env(safe-area-inset-left));right:max(24px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));height:12px;border-radius:99px;background:var(--viol);overflow:hidden}
+#gProg i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--pink),var(--vio));transform-origin:left;transition:transform .2s linear}
+#gFlash{position:absolute;inset:0;display:none;align-items:center;justify-content:center;gap:4%;padding:0 6%}
+#gFlash svg{height:62%;width:auto;flex:none}
+#gFlash b{font-family:var(--ft);font-weight:700;font-size:min(22vmin,120px);line-height:1}
+#game.ok{background:linear-gradient(180deg,#5ee8bd,var(--mint))}
+#game.skip{background:linear-gradient(180deg,#ffc27a,var(--orange))}
+#game.end{background:linear-gradient(180deg,#fff,var(--pinkl))}
+#game.ok #gFlash,#game.skip #gFlash,#game.end #gFlash{display:flex}
+#game.ok #gMid,#game.skip #gMid,#game.end #gMid,#game.ok .gtop,#game.skip .gtop,#game.end .gtop,#game.ok #gProg,#game.skip #gProg,#game.end #gProg,#game.end #gQuit{visibility:hidden}
+#gWait{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;background:var(--bg)}
+#game.wait #gWait{display:flex}
+#gWait b{font-family:var(--ft);font-size:26px;line-height:1.15}
+#gWait .btn{min-height:48px;font-size:16px}
+#gQuit{position:absolute;bottom:max(36px,calc(env(safe-area-inset-bottom) + 20px));left:max(14px,env(safe-area-inset-left));border:0;background:rgba(124,58,237,.12);color:var(--vio);border-radius:99px;padding:6px 12px;font-weight:800;font-size:13px;cursor:pointer;z-index:3}
+.tapL,.tapR{position:absolute;top:0;bottom:0;width:50%;background:transparent;border:0;border-radius:0;z-index:2}
 .tapL{left:0}.tapR{right:0}
-ul{margin:8px 0 0;padding-left:20px}
-li.ok{color:#0d7a46}li.skip{color:#a3540a}
-@media (prefers-reduced-motion:reduce){#game{transition:none}}
+#gTapHint{position:absolute;bottom:max(34px,calc(env(safe-area-inset-bottom) + 18px));right:max(16px,env(safe-area-inset-right));font-size:13px;font-weight:800;color:var(--vio)}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-8px) rotate(3deg)}}
+.bob{animation:bob 1.6s ease-in-out infinite}
+@keyframes pop{0%{transform:scale(.6)}70%{transform:scale(1.08)}100%{transform:scale(1)}}
+.pop{animation:pop .25s ease-out}
+@media (prefers-reduced-motion:reduce){.bob,.pop{animation:none}#game,#gProg i{transition:none}}
 </style>
 </head>
 <body>
-
-<section id="intro">
-  <h1 class="big">Test de l'inclinaison</h1>
-  <p>Ce prototype vérifie une seule chose : est-ce que le téléphone, posé sur le front, détecte bien « trouvé » (incliné vers le bas) et « passer » (incliné vers le haut) ?</p>
-  <div class="panel">
-    <b>Sur iPhone</b>
-    <ul style="margin-top:4px">
-      <li>Ouvrez cette page dans <b>Safari</b>. Pour un vrai plein écran, sans barre : Partager › <b>Sur l'écran d'accueil</b>, puis lancez le jeu depuis l'icône.</li>
-      <li><b>Activez</b> le verrouillage de l'orientation (Centre de contrôle, icône cadenas) : le jeu tourne lui-même l'affichage, l'écran ne pivote plus quand on penche.</li>
-      <li>Touchez le bouton ci-dessous, puis <b>Autoriser</b> l'accès aux mouvements.</li>
-    </ul>
-  </div>
-  <button class="go" id="perm">Autoriser les capteurs</button>
-  <p class="err" id="permErr" hidden></p>
-  <p class="muted">Rien n'est envoyé nulle part : tout se passe sur le téléphone.</p>
-</section>
-
-<section id="lab" hidden>
-  <h1 class="big" style="font-size:30px">Réglage</h1>
-  <p class="muted">Posez le téléphone sur le front en paysage, écran vers les autres, puis touchez « Calibrer ». Inclinez la tête pour voir la jauge bouger.</p>
-  <div class="gauge" id="gauge"><span style="left:10px">Trouvé</span><span style="right:10px">Passer</span><i id="needle"></i></div>
-  <div class="state big" id="state">Neutre</div>
-  <div class="stats"><div>Angle<b id="ang">0°</b></div><div>Trouvés<b id="nOk">0</b></div><div>Passés<b id="nSkip">0</b></div></div>
-  <div class="panel">
-    <label for="thr">Seuil <input type="range" id="thr" min="15" max="60" value="35"><span id="thrV">35°</span></label>
-    <label><input type="checkbox" id="inv"> Inverser haut et bas</label>
-    <label><input type="checkbox" id="snd" checked> Son</label>
-    <label><input type="checkbox" id="tap"> Secours tactile pendant le jeu (gauche = passer, droite = trouvé)</label>
-  </div>
-  <div class="row"><button id="calib">Calibrer</button><button class="go" id="play">Manche de 60 s</button></div>
-  <p class="muted" id="diag"></p>
-</section>
-
+<section id="home"></section>
+<section id="teams" hidden></section>
+<section id="themes" hidden></section>
+<section id="pass" hidden></section>
+<section id="recap" hidden></section>
+<section id="end" hidden></section>
+<section id="my" hidden></section>
+<section id="edit" hidden></section>
+<section id="receive" hidden></section>
+<section id="settings" hidden></section>
+<section id="test" hidden></section>
+<section id="help" hidden></section>
 <section id="game" hidden>
-  <div id="gTimer" class="big">60</div>
-  <div id="gWord" class="big"></div>
-  <div id="gHint">Bas = trouvé · Haut = passer</div>
+  <div class="gtop"><span><span class="cons" id="gCons"></span></span><span id="gTimer">60</span><span><span class="chip" id="gTheme"></span></span></div>
+  <div id="gMid"><div id="gWord"></div></div>
+  <div id="gProg"><i></i></div>
+  <div id="gFlash"></div>
+  <div id="gWait"></div>
   <button class="tapL" id="tapL" aria-label="Passer" hidden></button>
   <button class="tapR" id="tapR" aria-label="Trouvé" hidden></button>
-  <div id="rotate">Tenez le téléphone en paysage et posez-le sur votre front</div>
+  <span id="gTapHint" hidden>Gauche : passer · Droite : trouvé</span>
+  <button id="gQuit">Arrêter (2 touches)</button>
 </section>
-
-<section id="recap" hidden>
-  <h1 class="big" style="font-size:32px" id="rTitle"></h1>
-  <div class="panel" id="rList"></div>
-  <div class="panel">
-    <b>Votre avis compte</b>
-    <p class="muted" style="margin-top:4px">Le geste a-t-il été détecté à chaque fois ? Des validations en double ? Trop sensible ou pas assez ? Notez le seuil utilisé : <b id="rThr"></b>.</p>
-  </div>
-  <div class="row"><button id="back">Réglage</button><button class="go" id="again">Rejouer</button></div>
-</section>
-
-<script>
-{
-const $=id=>document.getElementById(id);
-const WORDS=['Faire du ski','Pingouin','Le karaoké de Julien','Dentiste','Marcher sur un Lego','Astronaute','La tente qui s\'envole','Chef cuisinier','Rater son bus','Danser la macarena','Pêcher un poisson','Fantôme','Jongleur','Ouvrir un pot de cornichons','Le GPS dans le champ','Coiffeur','Tondre la pelouse','Monter un meuble en kit','Faire un créneau','Se faire piquer par une guêpe'];
-const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
-const st={ref:null,ang:0,raw:0,state:'neutral',armed:true,last:0,nOk:0,nSkip:0,events:0,game:null};
-let thr=35,inv=false,sound=true,tapMode=false;
-try{const s=JSON.parse(localStorage.getItem('proto-tilt')||'{}');thr=s.thr??35;inv=!!s.inv;sound=s.sound??true;tapMode=!!s.tap}catch(e){}
-const save=()=>{try{localStorage.setItem('proto-tilt',JSON.stringify({thr,inv,sound,tap:tapMode}))}catch(e){}};
-$('thr').value=thr;$('thrV').textContent=thr+'°';$('inv').checked=inv;$('snd').checked=sound;$('tap').checked=tapMode;
-const show=id=>document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id);
-
-/* son */
-let ac=null;
-const unlock=()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}};
-const beep=(f,d)=>{if(!sound||!ac)return;try{const o=ac.createOscillator(),g=ac.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.12,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}};
-const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
-
-/* écran allumé */
-let lock=null;
-async function wake(){try{if('wakeLock' in navigator){lock=await navigator.wakeLock.request('screen');return true}}catch(e){}return false}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&st.game)wake()});
-
-/* capteurs : vecteur gravité dans les axes du téléphone.
-   z = axe qui sort de l'écran. Écran vers les autres (vertical) : z ≈ 0.
-   Tête vers le bas : l'écran regarde le sol ; vers le haut : le plafond. */
-function onMotion(e){
-  const a=e.accelerationIncludingGravity;if(!a||a.x==null)return;
-  st.events++;
-  const s=isIOS?-1:1; // iOS renvoie les signes inversés par rapport à la norme
-  const x=a.x*s,y=a.y*s,z=a.z*s,n=Math.hypot(x,y,z)||1;
-  st.gx=x/n;st.gy=y/n;if(st.game)orient();
-  st.raw=Math.asin(Math.max(-1,Math.min(1,z/n)))*180/Math.PI; // + = écran vers le ciel
-  if(st.ref==null)st.ref=st.raw;
-  let d=st.raw-st.ref;if(inv)d=-d;
-  st.ang=d;
-  detect(d);
-}
-function detect(d){
-  const now=performance.now();
-  if(!st.armed){if(Math.abs(d)<thr*0.45&&now-st.last>250){st.armed=true;setState('neutral')}return}
-  if(d<=-thr)fire('ok');else if(d>=thr)fire('skip');
-}
-function fire(kind){
-  st.armed=false;st.last=performance.now();
-  if(kind==='ok'){st.nOk++;beep(880,.12);buzz(60)}else{st.nSkip++;beep(300,.18);buzz([30,40,30])}
-  setState(kind);
-  if(st.game)gameAnswer(kind);
-}
-function setState(s){st.state=s}
-/* Le sens d'affichage vient du capteur, pas de la rotation de l'écran :
-   avec le verrouillage d'orientation, l'iPhone reste en portrait et c'est le jeu qui tourne le texte. */
-let side=0,sideT=0,lastRot=null;
-function viewAngle(){const a=screen.orientation&&typeof screen.orientation.angle==='number'?screen.orientation.angle:(window.orientation||0);return isIOS&&window.orientation!=null?window.orientation:(a>180?a-360:a)}
-function orient(force){
-  const gx=st.gx||0,now=performance.now();
-  /* côté du paysage : on ne change qu'après 600 ms nettes de l'autre côté (pas pendant un geste) */
-  const want=gx>0.6?1:gx<-0.6?-1:0;
-  if(force&&want)side=want;
-  else if(want&&want!==side){if(!sideT)sideT=now;else if(now-sideT>600){side=want;sideT=0}}else sideT=0;
-  const g=$('game');g.classList.toggle('flat',!side&&st.game&&st.game.phase==='count');
-  if(!side)return;
-  let rot=(side>0?90:-90)-viewAngle();rot=((rot+540)%360)-180;
-  const W=window.innerWidth,H=window.innerHeight,key=rot+'|'+W+'|'+H;if(key===lastRot)return;lastRot=key;
-  const sw=Math.abs(rot)===90;
-  Object.assign(g.style,{width:(sw?H:W)+'px',height:(sw?W:H)+'px',left:(sw?(W-H)/2:0)+'px',top:(sw?(H-W)/2:0)+'px',right:'auto',transform:rot?`rotate(${rot}deg)`:'none'});
-  fit();
-}
-function unorient(){lastRot=null;side=0;const g=$('game');g.removeAttribute('style');g.hidden=true}
-
-/* boucle d'affichage */
-function draw(){
-  if(!$('lab').hidden){
-    const p=Math.max(-90,Math.min(90,st.ang));
-    $('needle').style.left=(50+p/90*50)+'%';
-    const g=$('gauge');g.style.setProperty('--l',(50-thr/90*50)+'%');g.style.setProperty('--r',(50+thr/90*50)+'%');
-    $('ang').textContent=Math.round(st.ang)+'°';$('nOk').textContent=st.nOk;$('nSkip').textContent=st.nSkip;
-    $('state').textContent=st.state==='ok'?'Trouvé !':st.state==='skip'?'Passé':'Neutre';
-    $('diag').textContent=st.events?`Capteur actif · ${isIOS?'iPhone':'autre appareil'} · angle brut ${Math.round(st.raw)}°`:'Aucune donnée du capteur pour l\'instant. Sur ordinateur, testez au clavier : ↓ trouvé, ↑ passer.';
-  }
-  requestAnimationFrame(draw);
-}
-
-/* permission */
-$('perm').onclick=async()=>{
-  unlock();
-  const err=m=>{$('permErr').textContent=m;$('permErr').hidden=false};
-  try{
-    if(typeof DeviceMotionEvent!=='undefined'&&typeof DeviceMotionEvent.requestPermission==='function'){
-      const r=await DeviceMotionEvent.requestPermission();
-      if(r!=='granted'&&isIOS)return err('Accès refusé. Fermez l\'onglet, rouvrez la page dans Safari et touchez « Autoriser ». Sinon : Réglages › Apps › Safari › Avancé › Mouvement et orientation.');
-    }
-    if(!window.isSecureContext)return err('La page doit être ouverte en https:// pour accéder aux capteurs.');
-    window.addEventListener('devicemotion',onMotion);
-    show('lab');requestAnimationFrame(draw);
-  }catch(e){err('Erreur : '+e.message)}
-};
-
-/* réglages */
-$('thr').oninput=e=>{thr=+e.target.value;$('thrV').textContent=thr+'°';save()};
-$('inv').onchange=e=>{inv=e.target.checked;save()};
-$('snd').onchange=e=>{sound=e.target.checked;save()};
-$('tap').onchange=e=>{tapMode=e.target.checked;save()};
-$('calib').onclick=()=>{unlock();st.ref=st.raw;st.armed=true;setState('neutral');beep(600,.08)};
-
-/* clavier (test sur ordinateur) */
-addEventListener('keydown',e=>{if(e.key==='ArrowDown'){if(st.armed)fire('ok');setTimeout(()=>{st.armed=true;setState('neutral')},300)}if(e.key==='ArrowUp'){if(st.armed)fire('skip');setTimeout(()=>{st.armed=true;setState('neutral')},300)}});
-
-/* manche */
-let tick=null;
-$('play').onclick=async()=>{
-  unlock();
-  const pile=[...WORDS].sort(()=>Math.random()-.5);
-  st.game={pile,res:[],word:null,left:60,phase:'count'};
-  show('game');$('game').className='playing';lastRot=null;orient(true);
-  $('tapL').hidden=$('tapR').hidden=!tapMode;
-  const ok=await wake();
-  $('gHint').textContent=(ok?'':'Veille non bloquée : touchez l\'écran si besoin · ')+'Bas = trouvé · Haut = passer';
-  let n=3;setWord(n);$('gTimer').textContent='';
-  const c=setInterval(()=>{n--;if(n>0){setWord(n);beep(500,.08)}else{clearInterval(c);st.ref=st.raw;st.armed=true;st.game.phase='play';next();beep(900,.15);start()}},1000);
-};
-function next(){const g=st.game;g.word=g.pile.shift()||null;if(!g.word)return end();setWord(g.word);$('game').className='playing'}
-/* plus grande taille qui tient sur une ligne ; sinon deux lignes coupées entre les mots, jamais dans un mot */
-function fit(){const el=$('gWord'),box=$('game');if(box.hidden)return;const H=box.clientHeight*0.62;let s=Math.min(170,H);
-  el.style.whiteSpace='nowrap';el.style.fontSize=s+'px';
-  while(el.scrollWidth>el.clientWidth&&s>36){s-=2;el.style.fontSize=s+'px'}
-  if(s>=72&&el.scrollWidth<=el.clientWidth)return;
-  /* phrase longue : deux lignes en plus gros si c'est plus lisible */
-  const one=el.scrollWidth<=el.clientWidth?s:0;let t=Math.min(130,H/2.2);el.style.whiteSpace='normal';el.style.fontSize=t+'px';
-  while((el.scrollHeight>H||el.scrollWidth>el.clientWidth)&&t>18){t-=2;el.style.fontSize=t+'px'}
-  if(one>=t){el.style.whiteSpace='nowrap';el.style.fontSize=one+'px'}}
-function setWord(t){$('gWord').textContent=t;fit()}
-addEventListener('resize',()=>{lastRot=null;if(st.game)orient();fit()});addEventListener('orientationchange',()=>setTimeout(fit,300));
-function gameAnswer(kind){
-  const g=st.game;if(!g||g.phase!=='play'||!g.word)return;
-  g.res.push({w:g.word,k:kind,t:Math.round(60-g.left)});
-  $('game').className='playing '+kind;
-  setWord(kind==='ok'?'Trouvé !':'Passé');
-  setTimeout(()=>{if(st.game&&st.game.phase==='play')next()},450);
-}
-function start(){const t0=performance.now();clearInterval(tick);tick=setInterval(()=>{const g=st.game;if(!g)return clearInterval(tick);g.left=60-(performance.now()-t0)/1000;$('gTimer').textContent=Math.max(0,Math.ceil(g.left));if(g.left<=0)end()},200)}
-function end(){
-  const g=st.game;if(!g)return;clearInterval(tick);g.phase='end';beep(440,.25);setTimeout(()=>beep(330,.4),260);
-  try{lock&&lock.release()}catch(e){}
-  const ok=g.res.filter(r=>r.k==='ok').length;
-  $('rTitle').textContent=ok+' trouvé'+(ok>1?'s':'')+' en 60 s';$('rThr').textContent=thr+'°';
-  $('rList').innerHTML='<ul>'+g.res.map(r=>`<li class="${r.k}">${r.k==='ok'?'Trouvé':'Passé'} · ${r.w.replace(/[&<>]/g,'')} <span class="muted">(${r.t} s)</span></li>`).join('')+'</ul>'||'Aucune carte.';
-  if(!g.res.length)$('rList').textContent='Aucun geste détecté pendant la manche.';
-  st.game=null;unorient();show('recap');
-}
-$('tapL').onclick=()=>{if(st.armed)fire('skip');setTimeout(()=>{st.armed=true},300)};
-$('tapR').onclick=()=>{if(st.armed)fire('ok');setTimeout(()=>{st.armed=true},300)};
-$('back').onclick=()=>show('lab');$('again').onclick=()=>$('play').click();
-}
-</script>
+<script src="cards.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
