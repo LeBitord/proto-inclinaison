@@ -13,7 +13,9 @@ Appli web installable (PWA), sans serveur ni compte : tout reste sur le téléph
 - `app.js` : logique du jeu (équipes, manches, capteur, score, éditeur, partage par lien)
 - `cards.js` : thèmes classiques (6 × 100 cartes courtes) et thème « Soirée adultes »
 
-Options de partie : difficulté (facile, normal, expert), contrainte par carte, mélangée ou une par manche, manche finale à points doublés et cartes dorées à 3 points.
+Options de partie : difficulté (facile, normal, expert), contrainte par carte, mélangée ou une par manche, manche finale à points doublés, cartes dorées à 3 points et bonus de série (+1 toutes les 3 cartes trouvées d’affilée). Qui commence est tiré au sort, et « Rejouer » relance une partie avec les mêmes joueurs et réglages.
+
+Sauvegarde : dans « Private jokes », « Sauvegarder tout » crée un lien qui contient tous vos thèmes. Envoyez-le-vous : l’ouvrir (ou le coller dans « Coller un lien reçu ») restaure tout sur n’importe quel téléphone, sans rien effacer.
 
 Les private jokes s’ajoutent depuis le téléphone (Accueil › « + Ajouter une private joke ») : elles restent sur le téléphone et se partagent par lien.
 - `sw.js` : cache pour jouer sans réseau

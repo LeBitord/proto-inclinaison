@@ -1,5 +1,5 @@
 /* La violetterie – met l'appli en cache pour jouer sans réseau. */
-const CACHE = 'violetterie-v1.2.0';
+const CACHE = 'violetterie-v1.3.0';
 const SHELL = ['./', 'index.html', 'app.js', 'cards.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

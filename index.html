@@ -159,6 +159,7 @@ input[type=range]{width:100%;accent-color:var(--vio);height:32px}
 #gQuit{position:absolute;bottom:max(36px,calc(env(safe-area-inset-bottom) + 20px));left:max(14px,env(safe-area-inset-left));border:0;background:rgba(124,58,237,.12);color:var(--vio);border-radius:99px;padding:6px 12px;font-weight:800;font-size:13px;cursor:pointer;z-index:3}
 .tapL,.tapR{position:absolute;top:0;bottom:0;width:50%;background:transparent;border:0;border-radius:0;z-index:2}
 .tapL{left:0}.tapR{right:0}
+#game.wait .tapL,#game.wait .tapR,#game.count .tapL,#game.count .tapR{pointer-events:none}
 #gTapHint{position:absolute;bottom:max(34px,calc(env(safe-area-inset-bottom) + 18px));right:max(16px,env(safe-area-inset-right));font-size:13px;font-weight:800;color:var(--vio)}
 @keyframes bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-8px) rotate(3deg)}}
 .bob{animation:bob 1.6s ease-in-out infinite}

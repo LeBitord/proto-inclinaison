@@ -1,7 +1,7 @@
 /* La violetterie – appli web, un seul fichier de logique, aucun serveur. */
 'use strict';
 (() => {
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const C = {bg:'#f7f0ff',ink:'#2d1650',vio:'#7c3aed',viod:'#5b21b6',viol:'#e9ddff',pinkt:'#e0287f',pink:'#ff4fa3',pinkl:'#ffd3e8',cyan:'#38d6ec',cyanl:'#c9f4fa',mint:'#2ed3a0',mintl:'#c8f5e6',sun:'#ffd75e',orange:'#ff9f43'};
@@ -16,7 +16,7 @@ const LS = {
 };
 const S = Object.assign({thr:35, inv:false, sound:true, vib:true, tap:false, adult:false, banned:[]}, LS.get('settings', {}));
 let MY = LS.get('themes', []);
-const SETUP = Object.assign({mode:'solo', players:[], level:2, consMode:'card', final:true, gold:true, teams:[{name:'Les Fêtards', players:[]}, {name:'Les Mimosas', players:[]}], dur:60, tours:1, penalty:false,
+const SETUP = Object.assign({mode:'solo', players:[], level:2, consMode:'card', final:true, gold:true, streak:true, teams:[{name:'Les Fêtards', players:[]}, {name:'Les Mimosas', players:[]}], dur:60, tours:1, penalty:false,
   sel:['animaux','metiers','quotidien','personnages','objets','expressions'], mix:50, mixCons:false}, LS.get('setup', {}));
 if (SETUP.mixCons && !LS.get('setup', {}).consMode) SETUP.consMode = 'mix';
 let SEEN = LS.get('seen', []);
@@ -149,6 +149,7 @@ function tone(f1, f2, d, type = 'sine', vol = .22, delay = 0) {
 }
 const SFX = {
   ok() { tone(660, 880, .1, 'triangle'); tone(990, 1320, .16, 'triangle', .22, .09); },
+  streak() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, f, .1, 'square', .12, i * .06)); },
   gold() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, f, .12, 'triangle', .18, i * .07)); },
   skip() { tone(420, 240, .22, 'sine', .25); },
   tick() { tone(1250, 1250, .05, 'square', .07); },
@@ -248,19 +249,23 @@ let installEvt = null;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (cur === 'home') rerender(); });
 
 R.home = () => {
-  const ill = `<svg viewBox="0 0 346 320" style="width:100%;max-width:346px;max-height:min(320px,38vh)" role="img" aria-label="Trois petits personnages ronds : celui du milieu a le téléphone sur le front, les deux autres miment et rigolent">`
+  const extra = (G && !G.done ? 1 : 0) + (SETUP.played ? 1 : 0) + (isIOS && !standalone && Date.now() - LS.get('nudge', 0) > 6 * 864e5 ? 1.3 : 0);
+  const ill = `<svg viewBox="0 0 346 320" style="width:100%;max-width:346px;max-height:min(320px,${38 - extra * 8}vh)" role="img" aria-label="Trois petits personnages ronds : celui du milieu a le téléphone sur le front, les deux autres miment et rigolent">`
     + `<circle cx="173" cy="168" r="140" fill="${C.viol}"/>`
     + confetti([['s',40,60,C.sun,12],['o',300,70,C.cyan,7],['r',280,250,C.pink,9],['o',62,250,C.pink,6],['s',318,160,C.pink,9],['r',30,150,C.cyan,8],['o',250,30,C.sun,5]])
     + g(10, 150, 1.05, blob(C.pink, '#e23d8c', 'wow', 'mime')) + g(232, 158, 1, blob(C.cyan, '#1fb3c8', 'laugh', 'up'))
     + `<g class="bob" style="transform-origin:175px 170px">${g(103, 86, 1.45, blob(C.vio, C.viod, 'happy', 'none', 'Pingouin'))}</g></svg>`;
   const resume = G && !G.done ? `<button class="btn pink" data-a="resume">Reprendre la partie <small style="font-weight:600;font-size:14px">(manche ${G.ri + 1} sur ${G.order.length})</small></button>` : '';
+  const names = solo() ? SETUP.players : SETUP.teams.map(t => t.name);
+  const replay = !resume && SETUP.played && setupOk() === true ? `<button class="btn pink" data-a="replay" style="flex-direction:column;gap:0;line-height:1.15">Rejouer <small style="font-weight:600;font-size:14px;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(names.length > 3 ? names.slice(0, 2).join(', ') + ' et ' + (names.length - 2) + ' autres' : names.join(', ').replace(/, ([^,]*)$/, ' et $1'))}</small></button>` : '';
+  const nudge = isIOS && !standalone && Date.now() - (LS.get('nudge', 0)) > 6 * 864e5 ? `<div class="note pink">${ICON.bang}<span style="flex:1">Installez le jeu : <b>Partager › Sur l’écran d’accueil</b>. Dans Safari, l’iPhone peut effacer vos private jokes après 7 jours sans visite.</span><button class="x" data-a="nudgeOff" aria-label="Masquer ce conseil" style="flex:none">×</button></div>` : '';
   $('home').innerHTML = `<div class="scr">
-    <div class="chips" style="margin-top:8px"><span class="chip" style="background:#fff;color:${C.vio}">Jeu de soirée</span><span class="chip" style="background:${C.pinkl}">Seul ou en équipes</span></div>
+    ${nudge}<div class="chips" style="margin-top:8px"><span class="chip" style="background:#fff;color:${C.vio}">Jeu de soirée</span><span class="chip" style="background:${C.pinkl}">Seul ou en équipes</span></div>
     <h1 style="font-size:clamp(44px,14vw,58px);line-height:.95;color:${C.vio}"><span style="color:${C.pinkt}">La</span><br>violetterie</h1>
     <p>Le téléphone sur le front, vos private jokes à l’écran, ${SETUP.dur} secondes pour tout faire deviner.</p>
     <div class="grow" style="display:grid;place-items:center">${ill}</div>
-    <div class="foot">${resume}
-      <button class="btn${resume ? ' ghost' : ''}" data-a="go" data-s="teams">Nouvelle partie</button>
+    <div class="foot">${resume}${replay}
+      <button class="btn${resume || replay ? ' ghost' : ''}" data-a="go" data-s="teams">Nouvelle partie</button>
       <button class="btn soft" data-a="quickAdd">+ Ajouter une private joke</button>
       <div class="row"><button class="btn ghost small" data-a="go" data-s="my">Private jokes</button><button class="btn ghost small" data-a="go" data-s="settings">Réglages</button></div>
       ${installEvt ? '<button class="btn soft" data-a="install">Installer le jeu sur ce téléphone</button>' : ''}
@@ -270,6 +275,12 @@ R.home = () => {
 
 /* --- Équipes --- */
 const solo = () => SETUP.mode !== 'teams';
+function setupOk() {
+  if (solo()) return SETUP.players.length >= 2 || 'Inscrivez au moins 2 joueurs';
+  if (SETUP.teams.some(t => !t.name.trim())) return 'Donnez un nom à chaque équipe';
+  const bad = SETUP.teams.find(t => !t.players.length);
+  return bad ? `Ajoutez au moins un joueur dans « ${bad.name} »` : true;
+}
 const roundsPerTeam = () => SETUP.tours * Math.max(1, ...SETUP.teams.map(t => t.players.length));
 const totalRounds = () => solo() ? SETUP.players.length * SETUP.tours : roundsPerTeam() * SETUP.teams.length;
 R.teams = () => {
@@ -296,6 +307,7 @@ R.teams = () => {
       <p class="muted">Chaque joueur devine au moins ${plural(SETUP.tours, 'fois', 'fois')} : ${plural(tot, 'manche')} en tout, environ ${mins} minutes.</p>
       <div class="opt" style="padding:4px 0"><div><b>Manche finale ×2</b><span>Un dernier tour de 30 s où chaque carte vaut double. Le dernier du classement commence.</span></div>${sw('final', SETUP.final, 'Manche finale à points doublés')}</div>
       <div class="opt" style="padding:4px 0"><div><b>Cartes dorées</b><span>De temps en temps, une carte bonus vaut 3 points</span></div>${sw('gold', SETUP.gold, 'Cartes dorées')}</div>
+      <div class="opt" style="padding:4px 0"><div><b>Bonus de série</b><span>3 cartes trouvées d’affilée : +1 point bonus</span></div>${sw('streak', SETUP.streak, 'Bonus de série')}</div>
       <div class="opt" style="padding:4px 0"><div><b>Passer une carte coûte 1 point</b><span>Sinon, passer est gratuit</span></div>${sw('penalty', SETUP.penalty, 'Passer une carte coûte 1 point')}</div>
     </div>
     <div class="grow"></div>
@@ -351,11 +363,13 @@ function buildPiles() {
   return {cl: order(cl), my: order(my)};
 }
 function startGame() {
-  const order = [], src = solo() ? SETUP.players.map(p => ({name: p, players: [p]})) : SETUP.teams;
+  const order = [], base = solo() ? SETUP.players.map(p => ({name: p, players: [p]})) : SETUP.teams;
+  const k0 = Math.floor(Math.random() * base.length), src = [...base.slice(k0), ...base.slice(0, k0)]; // tirage au sort de qui commence
+  if (!SETUP.played) { SETUP.played = 1; saveSetup(); }
   const n = solo() ? SETUP.tours : roundsPerTeam();
   for (let r = 0; r < n; r++) src.forEach((t, ti) => order.push({ti, pi: r % Math.max(1, t.players.length)}));
   if (SETUP.final) src.forEach((t, ti) => order.push({ti, pi: n % Math.max(1, t.players.length), fin: 1}));
-  G = {solo: solo(), consMode: SETUP.consMode, gold: SETUP.gold, teams: src.map((t, i) => ({name: t.name, players: [...t.players], score: 0, ci: i % TEAMC.length})), dur: SETUP.dur, penalty: SETUP.penalty, mix: SETUP.mix,
+  G = {solo: solo(), consMode: SETUP.consMode, gold: SETUP.gold, streak: SETUP.streak !== false, draw: 1, teams: src.map((t, i) => ({name: t.name, players: [...t.players], score: 0, ci: i % TEAMC.length})), dur: SETUP.dur, penalty: SETUP.penalty, mix: SETUP.mix,
     order, ri: 0, piles: buildPiles(), rounds: [], passed: {}, done: false, cur: null};
   saveG(); show('pass');
 }
@@ -376,15 +390,29 @@ R.pass = () => {
     <div class="row" style="justify-content:space-between"><span class="chip" style="background:${r.fin ? C.sun : '#fff'};color:${r.fin ? C.ink : C.vio}">${r.fin ? 'Manche finale ×2' : `Manche ${G.ri + 1} sur ${G.order.length}`}</span><button class="link" data-a="go" data-s="home">Quitter</button></div>${banner}
     <div class="score${G.teams.length > 4 ? ' sm' : ''}">${G.teams.map((t, i) => `<div class="${i === r.ti ? 'on' : ''}"><span>${esc(t.name)}</span><b>${t.score}</b></div>`).join('')}</div>
     <div class="card grow" style="background:linear-gradient(180deg,#fff,${C.pinkl});box-shadow:0 6px 0 #ffc2dd;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:22px 18px">
-      <p class="tag" style="font-size:16px">Le téléphone passe à</p>
-      <p class="ft" style="font-size:clamp(40px,14vw,64px);color:${C.pinkt};overflow-wrap:anywhere">${esc(who)}</p>
+      <p class="tag" style="font-size:16px" id="pLead">${G.draw ? 'Tirage au sort…' : 'Le téléphone passe à'}</p>
+      <p class="ft" id="pWho" style="font-size:clamp(40px,14vw,64px);color:${C.pinkt};overflow-wrap:anywhere">${esc(who)}</p>
       ${G.solo ? '' : `<p style="font-weight:800">${esc(tm.name)}</p>`}
       ${blobSvg(col, {face: 'smile', phone: 'Prêt ?'}, 'bob', 'width:150px;height:150px;margin:4px 0')}
       <p style="font-size:15px">${helpers} deviner. ${esc(who)} pose le téléphone sur son front, en paysage, écran vers les autres.</p>
     </div>
     <div class="note">${ICON.lock}<span>Activez le verrouillage d’orientation : l’écran ne pivotera pas quand vous penchez la tête.${isIOS && G.ri === 0 ? ' En mode silencieux, l’iPhone coupe les sons du jeu.' : ''}</span></div>
-    <div class="foot"><button class="btn pink" data-a="startRound">Démarrer la manche</button></div></div>`;
+    <div class="foot"><button class="btn pink" data-a="startRound" id="pGo">Démarrer la manche</button></div></div>`;
+  if (G.draw) drawAnim(who);
 };
+function drawAnim(who) {
+  const all = G.teams.flatMap(t => G.solo ? [t.name] : t.players).filter(Boolean), el = $('pWho'), go = $('pGo');
+  G.draw = 0; saveG();
+  if (all.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) { $('pLead').textContent = 'Le sort a choisi'; return; }
+  go.disabled = true; let n = 0, i = Math.floor(Math.random() * all.length);
+  const step = () => {
+    if (cur !== 'pass' || !el.isConnected) return;
+    if (n++ < 14) { el.textContent = all[i++ % all.length]; tone(500 + (n % 2) * 120, 500 + (n % 2) * 120, .05, 'square', .06); return setTimeout(step, 60 + n * 9); }
+    el.textContent = who; $('pLead').textContent = 'Le sort a choisi'; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+    SFX.go(); buzz(60); go.disabled = false;
+  };
+  step();
+}
 
 /* --- Manche --- */
 const roundDur = r => r.fin ? Math.min(30, G.dur) : G.dur;
@@ -393,7 +421,7 @@ async function startRound() {
   unlock();
   const perm = await sensors();
   const rr = curRound();
-  RD = {dur: roundDur(rr), mult: rr.fin ? 2 : 1, res: [], card: null, phase: 'wait', t0: 0, left: roundDur(rr), flashT: 0, perm, waitT: performance.now(), posT: 0, quitT: 0};
+  RD = {dur: roundDur(rr), mult: rr.fin ? 2 : 1, streak: 0, res: [], card: null, phase: 'wait', t0: 0, left: roundDur(rr), flashT: 0, perm, waitT: performance.now(), posT: 0, quitT: 0};
   st.armed = true; st.ref = null;
   show('game'); lastRot = null; orient(true);
   const tap = S.tap || perm !== 'ok';
@@ -460,17 +488,19 @@ function flash(kind) {
   const r = curRound(), [col, dark] = TEAMC[G.teams[r.ti].ci];
   const found = RD.res.filter(x => x.k === 'ok').length, lastR = RD.res[RD.res.length - 1] || {};
   $('gFlash').innerHTML = kind === 'ok'
-    ? `${blobSvg(col === C.mint ? C.vio : col, {dark: col === C.mint ? C.viod : dark, face: 'laugh', arms: 'up', crown: !!lastR.gold})}<div><b>${lastR.gold ? 'En or !' : 'Trouvé !'}</b><p style="font-weight:800;font-size:min(5vmin,24px)">+${lastR.v || 1} · ${plural(found, 'carte trouvée', 'cartes trouvées')}</p></div>`
+    ? `${blobSvg(col === C.mint ? C.vio : col, {dark: col === C.mint ? C.viod : dark, face: 'laugh', arms: 'up', crown: !!lastR.gold})}<div><b>${lastR.ser ? 'Série de ' + RD.streak + ' !' : lastR.gold ? 'En or !' : 'Trouvé !'}</b><p style="font-weight:800;font-size:min(5vmin,24px)">+${(lastR.v || 1) + (lastR.ser ? RD.mult : 0)}${lastR.ser ? ' avec le bonus' : ''} · ${plural(found, 'carte trouvée', 'cartes trouvées')}</p></div>`
     : kind === 'skip' ? `${blobSvg(C.vio, {face: 'wink', arms: 'mime'})}<div><b>Passé</b><p style="font-weight:800;font-size:min(5vmin,24px)">${G.penalty ? '−1 · ' : ''}la carte repart dans la pioche</p></div>`
     : `${blobSvg(col, {dark, face: 'wow', arms: 'up'})}<div><b>Temps écoulé !</b><p style="font-weight:800;font-size:min(5vmin,24px)">${plural(found, 'carte trouvée', 'cartes trouvées')} · rendez le téléphone</p></div>`;
   $('game').className = kind;
 }
 function answer(kind) {
   const c = RD.card; if (!c) return;
-  RD.res.push({t: c.t, c: c.show || c.c, th: c.th, s: c.s, k: kind, v: (c.gold ? 3 : 1) * RD.mult, gold: c.gold});
+  RD.streak = kind === 'ok' ? RD.streak + 1 : 0;
+  RD.res.push({t: c.t, c: c.show || c.c, th: c.th, s: c.s, k: kind, v: (c.gold ? 3 : 1) * RD.mult, gold: c.gold, ser: G.streak && kind === 'ok' && RD.streak % 3 === 0 ? 1 : 0});
   if (kind === 'skip') { delete c.gold; delete c.show; G.piles[c.s].push(c); }
   RD.card = null; RD.phase = 'flash'; RD.flashT = performance.now();
-  kind === 'ok' ? (SFX.ok(), buzz(60)) : (SFX.skip(), buzz([30, 40, 30]));
+  const ser = RD.res[RD.res.length - 1].ser;
+  kind === 'ok' ? (ser ? (SFX.streak(), buzz([60, 40, 60, 40, 60])) : (SFX.ok(), buzz(60))) : (SFX.skip(), buzz([30, 40, 30]));
   flash(kind);
 }
 function onNeutral() {
@@ -488,7 +518,7 @@ function timeUp(early) {
 }
 function endRound() {
   if (!RD) return;
-  sleep(); G.cur = {res: RD.res}; RD = null; saveG(); LS.set('seen', SEEN);
+  sleep(); G.cur = {res: RD.res, mult: RD.mult}; RD = null; saveG(); LS.set('seen', SEEN);
   unorient(); show('recap');
 }
 $('tapL').onclick = () => manual('skip');
@@ -502,16 +532,17 @@ $('gQuit').onclick = e => {
 };
 
 /* --- Récap --- */
-const pts = res => res.filter(x => x.k === 'ok').reduce((a, x) => a + (x.v || 1), 0) - (G.penalty ? res.filter(x => x.k === 'skip').length : 0);
+const serIdx = res => { const out = []; if (!G.streak) return out; let n = 0; res.forEach((x, i) => { if (x.k === 'ok') { if (++n % 3 === 0) out.push(i); } else n = 0; }); return out; };
+const pts = res => res.filter(x => x.k === 'ok').reduce((a, x) => a + (x.v || 1), 0) - (G.penalty ? res.filter(x => x.k === 'skip').length : 0) + serIdx(res).length * ((G.cur && G.cur.mult) || 1);
 R.recap = () => {
   if (!G || !G.cur) return show(G ? 'pass' : 'home');
   const r = curRound(), tm = G.teams[r.ti], res = G.cur.res, found = res.filter(x => x.k === 'ok').length, p = pts(res);
-  const last = G.ri + 1 >= G.order.length;
+  const last = G.ri + 1 >= G.order.length, ser = new Set(serIdx(res)), sb = (G.cur.mult || 1);
   $('recap').innerHTML = `<div class="scr">
     <div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="tag" style="font-size:15px">${r.fin ? 'Finale ×2 · ' : ''}Manche de ${esc(guesser(r))}${G.solo ? '' : ' · ' + esc(tm.name)}</p><h1>${plural(found, 'trouvée')}</h1></div>
       <span class="ft" style="flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:99px;background:${p > 0 ? C.mint : C.viol};box-shadow:0 5px 0 ${p > 0 ? '#1fb184' : '#c9b3f5'};font-size:26px">${p > 0 ? '+' : ''}${p}</span></div>
     ${res.length ? `<p>Le capteur s’est trompé ? Touchez l’étiquette pour corriger. Une carte nulle ? <b>×</b> la retire du jeu pour de bon.</p>
-    <div class="list">${res.map((x, i) => `<div class="li" style="${x.ban ? 'opacity:.55' : ''}"><button class="x" data-a="ban" data-i="${i}" aria-label="${x.ban ? 'Remettre' : 'Retirer du jeu'} ${esc(x.t)}">${x.ban ? '↺' : '×'}</button><div class="tx"><b style="${x.ban ? 'text-decoration:line-through' : ''}">${esc(x.t)}</b><small>${x.ban ? 'Retirée du jeu' : esc(x.th)}</small>${(x.v || 1) > 1 && !x.ban ? ` <span class="chip" style="background:${x.gold ? C.sun : C.viol};padding:2px 8px;font-size:12px;margin-top:2px">${x.gold ? '★ dorée ' : ''}${x.k === 'ok' ? '+' + x.v : x.v + ' pts'}</span>` : ''}</div><button class="res ${x.k}" data-a="flip" data-i="${i}" aria-label="${esc(x.t)} : ${x.k === 'ok' ? 'trouvé' : 'passé'}, toucher pour corriger">${x.k === 'ok' ? 'Trouvé' : 'Passé'}</button></div>`).join('')}</div>`
+    <div class="list">${res.map((x, i) => `<div class="li" style="${x.ban ? 'opacity:.55' : ''}"><button class="x" data-a="ban" data-i="${i}" aria-label="${x.ban ? 'Remettre' : 'Retirer du jeu'} ${esc(x.t)}">${x.ban ? '↺' : '×'}</button><div class="tx"><b style="${x.ban ? 'text-decoration:line-through' : ''}">${esc(x.t)}</b><small>${x.ban ? 'Retirée du jeu' : esc(x.th)}</small>${(x.v || 1) > 1 && !x.ban ? ` <span class="chip" style="background:${x.gold ? C.sun : C.viol};padding:2px 8px;font-size:12px;margin-top:2px">${x.gold ? '★ dorée ' : ''}${x.k === 'ok' ? '+' + x.v : x.v + ' pts'}</span>` : ''}${ser.has(i) ? ` <span class="chip" style="background:${C.orange};padding:2px 8px;font-size:12px;margin-top:2px">Série ! +${sb}</span>` : ''}</div><button class="res ${x.k}" data-a="flip" data-i="${i}" aria-label="${esc(x.t)} : ${x.k === 'ok' ? 'trouvé' : 'passé'}, toucher pour corriger">${x.k === 'ok' ? 'Trouvé' : 'Passé'}</button></div>`).join('')}</div>`
     : `<div class="card" style="text-align:center">Aucune carte jouée pendant cette manche.</div>`}
     <div class="bar" style="flex-wrap:wrap;gap:4px 16px">${G.teams.map((t, i) => `<span>${esc(t.name)} <b>${t.score + (i === r.ti ? p : 0)}</b></span>`).join('')}</div>
     <div class="grow"></div>
@@ -571,8 +602,29 @@ R.my = () => {
   $('my').innerHTML = `<div class="scr">${head('Private jokes', 'home')}
     <p>Vos private jokes restent sur ce téléphone. Partagez un thème pour que vos amis le complètent.</p>${list}
     <div class="grow"></div>
-    <div class="foot"><button class="btn" data-a="newtheme" data-ret="my">Créer un thème</button><button class="btn ghost small" data-a="import">Coller un lien reçu</button></div></div>`;
+    ${bkNote()}
+    <div class="foot"><button class="btn" data-a="newtheme" data-ret="my">Créer un thème</button><div class="row">${MY.length ? '<button class="btn ghost small" data-a="backup">Sauvegarder tout</button>' : ''}<button class="btn ghost small" data-a="import">Coller un lien reçu</button></div></div></div>`;
 };
+
+const nCards = () => MY.reduce((a, t) => a + t.cards.length, 0);
+function bkNote() {
+  const bk = LS.get('bk', null), n = nCards();
+  if (!n || (bk && n - bk.n < 10 && Date.now() - bk.at < 30 * 864e5)) return '';
+  return `<div class="note pink">${ICON.bang}<span>${bk ? `${plural(n - bk.n > 0 ? n - bk.n : n, 'carte')} depuis la dernière sauvegarde.` : 'Vos private jokes ne sont pas encore sauvegardées.'} Touchez « Sauvegarder tout » et envoyez-vous le lien : il suffira de l’ouvrir pour tout retrouver sur un autre téléphone.</span></div>`;
+}
+const packTheme = t => ({n: t.name, co: t.color, c: t.cards.map(c => c.n ? [c.t, CONS_LIST.indexOf(c.c), c.n] : [c.t, CONS_LIST.indexOf(c.c)])});
+async function backup() {
+  if (!MY.length) return;
+  const code = await pack({v: 2, all: MY.map(packTheme)}), url = appUrl() + '#t=' + code, n = nCards();
+  const d = new Date().toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'});
+  const text = `Sauvegarde La violetterie du ${d} : ${plural(MY.length, 'thème')}, ${plural(n, 'carte')}. Ouvrez le lien (ou collez-le dans Private jokes › Coller un lien reçu) pour tout retrouver.`;
+  const done = () => { LS.set('bk', {at: Date.now(), n}); rerender(); };
+  if (url.length > 30000) { downloadTheme({name: 'Sauvegarde violetterie ' + d}, code); return done(); }
+  if (navigator.share) { try { await navigator.share({title: 'Sauvegarde La violetterie', text, url}); return done(); } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text + '\n' + url); toast('Lien de sauvegarde copié : envoyez-le-vous par message'); return done(); } catch (e) {}
+  modal(`<h2>Lien de sauvegarde</h2><p class="muted">Copiez ce lien et gardez-le dans vos notes ou vos messages.</p><textarea readonly style="min-height:120px;font-size:13px">${esc(url)}</textarea><button class="btn small" data-m="x">Fermer</button>`, (k, m, close) => close());
+  done();
+}
 
 /* --- Édition d'un thème --- */
 let editId = null, editRet = 'my', editQ = '', editCons = 'Mimer';
@@ -668,6 +720,10 @@ async function unpack(s) {
   let bytes = unb64u(s.slice(1));
   if (s[0] === 'z') bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
   const o = JSON.parse(new TextDecoder().decode(bytes));
+  if (o && Array.isArray(o.all)) { const themes = o.all.slice(0, 200).map(unTheme).filter(t => t.cards.length); if (!themes.length) throw new Error('vide'); return {backup: 1, themes}; }
+  return unTheme(o);
+}
+function unTheme(o) {
   if (!o || typeof o.n !== 'string' || !Array.isArray(o.c)) throw new Error('format');
   return {name: o.n.slice(0, 30), color: THEMEC.includes(o.co) ? o.co : THEMEC[0],
     cards: o.c.filter(x => Array.isArray(x) && typeof x[0] === 'string' && x[0].trim()).slice(0, 2000).map(x => ({t: x[0].trim().slice(0, 60), c: CONS_LIST[x[1]] || 'Mimer', n: typeof x[2] === 'string' && x[2] ? x[2].slice(0, 80) : undefined}))};
@@ -675,7 +731,7 @@ async function unpack(s) {
 const appUrl = () => location.origin + location.pathname;
 async function share(id) {
   const t = themeById(id); if (!t || !t.cards.length) return toast('Ce thème n’a pas encore de carte');
-  const code = await pack({v: 1, n: t.name, co: t.color, c: t.cards.map(c => c.n ? [c.t, CONS_LIST.indexOf(c.c), c.n] : [c.t, CONS_LIST.indexOf(c.c)])});
+  const code = await pack({v: 1, ...packTheme(t)});
   const url = appUrl() + '#t=' + code;
   const text = `Mon thème « ${t.name} » pour La violetterie (${plural(t.cards.length, 'carte')}). Ouvrez le lien, ou collez-le dans l’appli : Private jokes › Coller un lien reçu.`;
   if (url.length > 30000) { downloadTheme(t, code); return; }
@@ -711,6 +767,7 @@ function importBox() {
 }
 R.receive = () => {
   if (!incoming) return show('home');
+  if (incoming.backup) return rcvBackup();
   const t = incoming, by = {}; t.cards.forEach(c => by[c.c] = (by[c.c] || 0) + 1);
   const same = MY.find(x => norm(x.name) === norm(t.name));
   const common = same ? t.cards.filter(c => same.cards.some(d => norm(d.t) === norm(c.t))).length : 0;
@@ -731,6 +788,18 @@ R.receive = () => {
         : MY.length ? `<div class="row"><select id="rSel" aria-label="Thème avec lequel fusionner" style="flex:1">${MY.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button class="btn ghost small" data-a="rcvMerge" style="flex:none">Fusionner</button></div>` : ''}
       <button class="link" data-a="rcvSkip">Ignorer</button></div></div>`;
 };
+
+function rcvBackup() {
+  const th = incoming.themes, n = th.reduce((a, t) => a + t.cards.length, 0);
+  $('receive').innerHTML = `<div class="scr">
+    <p class="tag" style="font-size:15px;margin-top:8px">Sauvegarde reçue par lien</p>
+    <div class="card" style="display:flex;flex-direction:column;gap:10px"><h1>${plural(th.length, 'thème')}</h1><p>${plural(n, 'carte')} en tout</p>
+      <div class="list">${th.slice(0, 8).map(t => `<div class="li" style="padding:8px 12px">${blobSvg(t.color, {face: 'smile', dark: C.viod}, '', 'width:34px;height:34px;flex:none')}<div class="tx"><b>${esc(t.name)}</b><small>${plural(t.cards.length, 'carte')}${MY.some(x => norm(x.name) === norm(t.name)) ? ' · déjà présent, sera complété' : ''}</small></div></div>`).join('')}${th.length > 8 ? `<b style="color:${C.vio}">+ ${th.length - 8} autres</b>` : ''}</div></div>
+    <div class="note">Rien n’est effacé : les thèmes que vous avez déjà sont complétés, sans doublons.</div>
+    ${isIOS && !standalone ? `<div class="note pink">${ICON.bang}<span>Pour restaurer dans l’appli installée, copiez ce lien, ouvrez l’appli, puis Private jokes › Coller un lien reçu.</span></div>` : ''}
+    <div class="grow"></div>
+    <div class="foot"><button class="btn" data-a="rcvAll">Restaurer ${plural(th.length, 'thème')}</button><button class="link" data-a="rcvSkip">Ignorer</button></div></div>`;
+}
 
 /* --- Réglages --- */
 R.settings = () => {
@@ -785,7 +854,7 @@ R.help = () => {
       ${step(2, 'Le téléphone sur le front', 'Le devineur pose le téléphone sur son front, en paysage, écran vers les autres. Le compte à rebours part tout seul.')}
       ${step(3, 'Faites deviner', 'Respectez la contrainte de la carte : mimer, chanter, imiter, décrire ou compléter.')}
       ${step(4, 'Inclinez', 'Tête vers le bas : trouvé (+1). Tête vers le haut : passer. Revenez droit pour la carte suivante.')}
-      ${step(5, 'Corrigez et comptez', 'À la fin de la manche, touchez une carte pour corriger une erreur du capteur, ou × pour retirer une carte nulle. Le plus de points gagne.')}
+      ${step(5, 'Corrigez et comptez', 'À la fin de la manche, touchez une carte pour corriger une erreur du capteur, ou × pour retirer une carte nulle. 3 cartes trouvées d’affilée donnent 1 point bonus. Le plus de points gagne.')}
       ${step(6, 'Vos private jokes', 'Accueil › « + Ajouter une private joke » : tapez-la, choisissez mimer, chanter, imiter, décrire ou compléter, c’est tout.')}
     </div>
     <h2 style="margin-top:8px">Installer le jeu</h2>
@@ -822,13 +891,20 @@ const A = {
   ban: el => { const x = G.cur.res[+el.dataset.i]; x.ban = !x.ban; saveG(); rerender(); },
   unban: () => { S.banned = []; saveS(); toast('Toutes les cartes retirées reviennent dans le jeu'); rerender(); },
   quickAdd: () => quickAdd(),
-  toThemes: () => {
-    if (solo()) { if (SETUP.players.length < 2) return toast('Inscrivez au moins 2 joueurs'); return show('themes'); }
-    const bad = SETUP.teams.findIndex(t => !t.players.length);
-    if (SETUP.teams.some(t => !t.name.trim())) return toast('Donnez un nom à chaque équipe');
-    if (bad >= 0) return toast(`Ajoutez au moins un joueur dans « ${SETUP.teams[bad].name} »`);
-    show('themes');
+  nudgeOff: () => { LS.set('nudge', Date.now()); rerender(); },
+  replay: () => { const ok = setupOk(); if (ok !== true) { toast(ok); return show('teams'); } if (!poolCounts().cl && !poolCounts().my) return show('themes'); startGame(); },
+  backup: () => backup(),
+  rcvAll: () => {
+    let nt = 0, nc = 0;
+    for (const t of incoming.themes) {
+      let d = MY.find(x => norm(x.name) === norm(t.name));
+      if (!d) { d = {id: uid(), name: t.name, color: t.color, cards: [], upd: Date.now()}; MY.push(d); nt++; }
+      const have = new Set(d.cards.map(c => norm(c.t)));
+      for (const c of t.cards) { const k = norm(c.t); if (!have.has(k)) { have.add(k); d.cards.push(c); nc++; } }
+    }
+    saveMY(); LS.set('bk', {at: Date.now(), n: nCards()}); toast(`Sauvegarde restaurée : ${plural(nt, 'thème ajouté', 'thèmes ajoutés')}, ${plural(nc, 'carte')}`); incoming = null; show('my');
   },
+  toThemes: () => { const ok = setupOk(); if (ok !== true) return toast(ok); show('themes'); },
   sel: el => { const v = el.dataset.v, i = SETUP.sel.indexOf(v); i >= 0 ? SETUP.sel.splice(i, 1) : SETUP.sel.push(v); saveSetup(); rerender(); },
   startGame: () => { if (!G || G.done) { if (!poolCounts().cl && !poolCounts().my) return show('themes'); } startGame(); },
   startRound: () => startRound(),
@@ -878,7 +954,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('input', e => {
   const el = e.target, k = el.dataset && el.dataset.in; if (!k) return;
   if (k === 'tname') { SETUP.teams[+el.dataset.i].name = el.value; saveSetup(); }
-  else if (['penalty', 'final', 'gold'].includes(k)) { SETUP[k] = el.checked; saveSetup(); if (k === 'final') rerender(); }
+  else if (['penalty', 'final', 'gold', 'streak'].includes(k)) { SETUP[k] = el.checked; saveSetup(); if (k === 'final') rerender(); }
   else if (k === 'mix') { SETUP.mix = +el.value; $('mixV').textContent = SETUP.mix + ' %'; saveSetup(); }
   else if (k === 'thr') { S.thr = +el.value; $('thrV').textContent = S.thr + '°'; saveS(); }
   else if (['sound', 'vib', 'inv', 'tap', 'adult'].includes(k)) { S[k] = el.checked; saveS(); if (k === 'sound' && el.checked) { unlock(); SFX.ok(); } }
@@ -892,6 +968,7 @@ const h = location.hash;
 if (h.startsWith('#t=')) { history.replaceState({s: 'home'}, '', location.pathname); show('home', false); receive(h.slice(3)); }
 else show('home', false);
 addEventListener('hashchange', () => { const x = location.hash; if (x.startsWith('#t=')) { history.replaceState({s: cur}, '', location.pathname); if (!RD) receive(x.slice(3)); } });
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 window.__fdp = {st, get G() { return G; }, get RD() { return RD; }, fire, onMotion, A}; // pour les tests
 })();
