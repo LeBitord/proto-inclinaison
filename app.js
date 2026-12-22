@@ -1,7 +1,7 @@
 /* La violetterie – appli web, un seul fichier de logique, aucun serveur. */
 'use strict';
 (() => {
-const VERSION = '1.3.1';
+const VERSION = '1.4.0';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const C = {bg:'#f7f0ff',ink:'#2d1650',vio:'#7c3aed',viod:'#5b21b6',viol:'#e9ddff',pinkt:'#e0287f',pink:'#ff4fa3',pinkl:'#ffd3e8',cyan:'#38d6ec',cyanl:'#c9f4fa',mint:'#2ed3a0',mintl:'#c8f5e6',sun:'#ffd75e',orange:'#ff9f43'};
@@ -16,7 +16,7 @@ const LS = {
 };
 const S = Object.assign({thr:35, inv:false, sound:true, vib:true, tap:false, adult:false, banned:[]}, LS.get('settings', {}));
 let MY = LS.get('themes', []);
-const SETUP = Object.assign({mode:'solo', players:[], level:2, consMode:'card', final:true, gold:true, streak:true, teams:[{name:'Les Fêtards', players:[]}, {name:'Les Mimosas', players:[]}], dur:60, tours:1, penalty:false,
+const SETUP = Object.assign({mode:'solo', players:[], level:2, consMode:'card', final:true, gold:true, streak:true, photos:false, teams:[{name:'Les Fêtards', players:[]}, {name:'Les Mimosas', players:[]}], dur:60, tours:1, penalty:false,
   sel:['animaux','metiers','quotidien','personnages','objets','expressions'], mix:50, mixCons:false}, LS.get('setup', {}));
 if (SETUP.mixCons && !LS.get('setup', {}).consMode) SETUP.consMode = 'mix';
 let SEEN = LS.get('seen', []);
@@ -86,6 +86,7 @@ function confetti(items) {
     : `<rect x="${x}" y="${y}" width="${r * 2}" height="${r * .9}" rx="${r * .45}" fill="${c}" transform="rotate(30 ${x} ${y})"/>`).join('');
 }
 const ICON = {
+  cam: `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 016.5 6H8l1.5-2h5L16 6h1.5A2.5 2.5 0 0120 8.5v8a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 16.5z" fill="none" stroke="${C.ink}" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="3.5" fill="none" stroke="${C.ink}" stroke-width="2"/></svg>`,
   back: `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4l-6 6 6 6" stroke="${C.vio}" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   share: `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7.5 7.5L12 3l4.5 4.5M5 12v6.5A1.5 1.5 0 006.5 20h11a1.5 1.5 0 001.5-1.5V12" fill="none" stroke="${C.vio}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   check: `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="${C.vio}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
@@ -206,8 +207,83 @@ addEventListener('keydown', e => {
   if (e.key === ' ' && RD && RD.phase === 'wait') { e.preventDefault(); countdown(); }
 });
 
+/* ---------- photos surprises : caméra avant, photos gardées sur le téléphone (IndexedDB) ---------- */
+const DB = (() => {
+  let op;
+  const open = () => op || (op = new Promise((res, rej) => { const r = indexedDB.open('violetterie', 1); r.onupgradeneeded = () => r.result.createObjectStore('photos', {keyPath: 'id'}); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('photos', mode), out = fn(t.objectStore('photos')); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
+  return {put: o => tx('readwrite', st => st.put(o)).catch(() => {}), all: () => tx('readonly', st => st.getAll()).catch(() => []), del: id => tx('readwrite', st => st.delete(id)).catch(() => {}), clear: () => tx('readwrite', st => st.clear()).catch(() => {})};
+})();
+let CAM = null, PH = [];
+async function camOn() {
+  if (CAM) return true;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({video: {facingMode: 'user', width: {ideal: 960}, height: {ideal: 720}}, audio: false});
+    const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.srcObject = stream;
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+    document.body.appendChild(v); await v.play().catch(() => {});
+    CAM = {stream, v}; return true;
+  } catch (e) { return false; }
+}
+function camOff() { if (!CAM) return; CAM.stream.getTracks().forEach(t => t.stop()); CAM.v.remove(); CAM = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') camOff(); });
+function snap(card) {
+  const v = CAM && CAM.v; if (!v || !v.videoWidth || !card) return false;
+  // le téléphone est couché pendant la manche : une image en portrait doit tourner comme l'affichage
+  const rot = v.videoHeight > v.videoWidth ? (curRot || (side < 0 ? -90 : 90)) : 0, swp = Math.abs(rot) === 90, k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+  const w = Math.round(v.videoWidth * k), h = Math.round(v.videoHeight * k), c = document.createElement('canvas');
+  c.width = swp ? h : w; c.height = swp ? w : h;
+  const x = c.getContext('2d'); x.translate(c.width / 2, c.height / 2); x.rotate(rot * Math.PI / 180); x.drawImage(v, -w / 2, -h / 2, w, h);
+  const r = curRound(), ph = {id: uid(), g: G.id, at: Date.now(), ri: G.ri, n: G.ri + 1, who: guesser(r), t: card.t, src: c.toDataURL('image/jpeg', .72)};
+  PH.push(ph); DB.put(ph); return true;
+}
+function planShots(dur) {
+  const n = dur >= 60 ? 4 : 3, out = [];
+  for (let i = 0; i < n; i++) { const a = 3 + (dur - 6) * i / n, b = 3 + (dur - 6) * (i + 1) / n; out.push(a + Math.random() * (b - a - 1)); }
+  return out;
+}
+const phThumb = ph => `<button class="ph" data-a="photo" data-id="${ph.id}"><img src="${ph.src}" alt="Photo surprise pendant « ${esc(ph.t)} »"><span>${esc(ph.t)}</span></button>`;
+const fileOf = async (src, name) => new File([await (await fetch(src)).blob()], name, {type: 'image/jpeg'});
+async function shareFiles(files, title) {
+  if (navigator.canShare && navigator.share && navigator.canShare({files})) { try { await navigator.share({files, title}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(files[0]); a.download = files[0].name; document.body.appendChild(a); a.click(); a.remove();
+  toast('Image enregistrée dans vos téléchargements');
+}
+function photoBox(id) {
+  const ph = PH.find(x => x.id === id); if (!ph) return;
+  modal(`<img src="${ph.src}" alt="Photo surprise pendant « ${esc(ph.t)} »" style="display:block;width:100%;border-radius:18px">
+    <p style="font-weight:800">Pendant « ${esc(ph.t)} » · manche de ${esc(ph.who)}</p>
+    <div class="row"><button class="btn ghost small" data-m="del">Supprimer</button><button class="btn small" data-m="share">Partager</button></div>
+    <button class="link" data-m="x">Fermer</button>`, async (k, m, close) => {
+    if (k === 'x') return close();
+    if (k === 'del') { PH = PH.filter(x => x !== ph); DB.del(ph.id); close(); rerender(); return; }
+    if (k === 'share') shareFiles([await fileOf(ph.src, 'violetterie-' + norm(ph.t).replace(/ /g, '-').slice(0, 30) + '.jpg')], 'La violetterie');
+  });
+}
+async function planche() {
+  const ps = PH.length > 12 ? Array.from({length: 12}, (_, i) => PH[Math.round(i * (PH.length - 1) / 11)]) : PH;
+  const W = 1080, pad = 40, gap = 28, cw = (W - pad * 2 - gap) / 2, ch = Math.round(cw * .75), cap = 70, top = 230, rows = Math.ceil(ps.length / 2);
+  const ranked = G ? [...G.teams].sort((a, b) => b.score - a.score) : [], foot = ranked.length && G.done ? 90 : 30;
+  const H = top + rows * (ch + cap + gap) + foot, c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, C.bg); gr.addColorStop(1, C.pinkl); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+  try { await Promise.all([document.fonts.load("700 80px Fredoka"), document.fonts.load("800 30px Nunito")]); } catch (e) {}
+  const rr = (X, Y, w, h, r) => { x.beginPath(); if (x.roundRect) x.roundRect(X, Y, w, h, r); else x.rect(X, Y, w, h); };
+  x.fillStyle = C.pinkt; x.font = "700 92px Fredoka, Nunito, sans-serif"; x.fillText('La violetterie', pad, 120);
+  x.fillStyle = C.vio; x.font = "800 34px Nunito, sans-serif"; x.fillText(`Soirée du ${new Date().toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'})} · les photos surprises`, pad, 180);
+  for (let i = 0; i < ps.length; i++) {
+    const X = pad + (i % 2) * (cw + gap), Y = top + Math.floor(i / 2) * (ch + cap + gap), img = new Image(); img.src = ps[i].src;
+    try { await img.decode(); } catch (e) { continue; }
+    x.save(); x.fillStyle = '#fff'; x.shadowColor = 'rgba(91,33,182,.18)'; x.shadowOffsetY = 8; rr(X, Y, cw, ch + cap, 34); x.fill(); x.restore();
+    x.save(); rr(X, Y, cw, ch, 34); x.clip(); const s = Math.max(cw / img.width, ch / img.height); x.drawImage(img, X + (cw - img.width * s) / 2, Y + (ch - img.height * s) / 2, img.width * s, img.height * s); x.restore();
+    x.fillStyle = C.ink; x.font = "800 30px Nunito, sans-serif"; let t = ps[i].t; while (x.measureText(t).width > cw - 40 && t.length > 4) t = t.slice(0, -2) + '…'; x.fillText(t, X + 22, Y + ch + 46);
+  }
+  if (foot > 30) { x.fillStyle = C.vio; x.font = "700 44px Fredoka, Nunito, sans-serif"; x.fillText(`${ranked[0].name} gagne avec ${plural(ranked[0].score, 'point')} !`, pad, H - 40); }
+  return new Promise(res => c.toBlob(b => res(new File([b], 'violetterie-album.jpg', {type: 'image/jpeg'})), 'image/jpeg', .86));
+}
+
 /* ---------- orientation : le jeu tourne lui-même l'affichage (verrouillage d'orientation activé) ---------- */
-let side = 0, sideT = 0, lastRot = null;
+let side = 0, sideT = 0, lastRot = null, curRot = 0;
 function viewAngle() {
   if (isIOS && window.orientation != null) return window.orientation;
   const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (window.orientation || 0);
@@ -220,12 +296,13 @@ function orient(force) {
   else sideT = 0;
   if (!side) return;
   let rot = (side > 0 ? 90 : -90) - viewAngle(); rot = ((rot + 540) % 360) - 180;
+  curRot = rot;
   const W = innerWidth, H = innerHeight, key = rot + '|' + W + '|' + H; if (key === lastRot) return; lastRot = key;
   const swp = Math.abs(rot) === 90, gm = $('game');
   Object.assign(gm.style, {width: (swp ? H : W) + 'px', height: (swp ? W : H) + 'px', left: (swp ? (W - H) / 2 : 0) + 'px', top: (swp ? (H - W) / 2 : 0) + 'px', right: 'auto', transform: rot ? `rotate(${rot}deg)` : 'none'});
   fit();
 }
-function unorient() { lastRot = null; side = 0; sideT = 0; $('game').removeAttribute('style'); }
+function unorient() { lastRot = null; side = 0; sideT = 0; curRot = 0; $('game').removeAttribute('style'); }
 addEventListener('resize', () => { lastRot = null; if (RD) orient(); fit(); });
 
 /* ---------- taille du mot : une ligne la plus grande possible, sinon deux lignes coupées entre les mots ---------- */
@@ -308,6 +385,7 @@ R.teams = () => {
       <div class="opt" style="padding:4px 0"><div><b>Manche finale ×2</b><span>Un dernier tour de 30 s où chaque carte vaut double. Le dernier du classement commence.</span></div>${sw('final', SETUP.final, 'Manche finale à points doublés')}</div>
       <div class="opt" style="padding:4px 0"><div><b>Cartes dorées</b><span>De temps en temps, une carte bonus vaut 3 points</span></div>${sw('gold', SETUP.gold, 'Cartes dorées')}</div>
       <div class="opt" style="padding:4px 0"><div><b>Bonus de série</b><span>3 cartes trouvées d’affilée : +1 point bonus</span></div>${sw('streak', SETUP.streak, 'Bonus de série')}</div>
+      <div class="opt" style="padding:4px 0"><div><b>Photos surprises</b><span>La caméra avant photographie 3 ou 4 fois par manche ceux qui font deviner. Les photos restent sur ce téléphone.</span></div>${sw('photos', SETUP.photos, 'Photos surprises')}</div>
       <div class="opt" style="padding:4px 0"><div><b>Passer une carte coûte 1 point</b><span>Sinon, passer est gratuit</span></div>${sw('penalty', SETUP.penalty, 'Passer une carte coûte 1 point')}</div>
     </div>
     <div class="grow"></div>
@@ -369,9 +447,9 @@ function startGame() {
   const n = solo() ? SETUP.tours : roundsPerTeam();
   for (let r = 0; r < n; r++) src.forEach((t, ti) => order.push({ti, pi: r % Math.max(1, t.players.length)}));
   if (SETUP.final) src.forEach((t, ti) => order.push({ti, pi: n % Math.max(1, t.players.length), fin: 1}));
-  G = {solo: solo(), consMode: SETUP.consMode, gold: SETUP.gold, streak: SETUP.streak !== false, draw: 1, teams: src.map((t, i) => ({name: t.name, players: [...t.players], score: 0, ci: i % TEAMC.length})), dur: SETUP.dur, penalty: SETUP.penalty, mix: SETUP.mix,
+  G = {id: uid(), photos: !!SETUP.photos, solo: solo(), consMode: SETUP.consMode, gold: SETUP.gold, streak: SETUP.streak !== false, draw: 1, teams: src.map((t, i) => ({name: t.name, players: [...t.players], score: 0, ci: i % TEAMC.length})), dur: SETUP.dur, penalty: SETUP.penalty, mix: SETUP.mix,
     order, ri: 0, piles: buildPiles(), rounds: [], passed: {}, done: false, cur: null};
-  saveG(); show('pass');
+  PH = []; DB.clear(); saveG(); show('pass');
 }
 const curRound = () => G.order[G.ri];
 const guesser = r => G.teams[r.ti].players[r.pi] || 'Quelqu’un';
@@ -396,6 +474,7 @@ R.pass = () => {
       ${blobSvg(col, {face: 'smile', phone: 'Prêt ?'}, 'bob', 'width:150px;height:150px;margin:4px 0')}
       <p style="font-size:15px">${helpers} deviner. ${esc(who)} pose le téléphone sur son front, en paysage, écran vers les autres.</p>
     </div>
+    ${G.photos ? `<div class="note" style="background:${C.mintl}">${ICON.cam}<span><b>Photos surprises activées :</b> la caméra avant photographie ceux qui font deviner, à des moments au hasard. Souriez !</span></div>` : ''}
     <div class="note">${ICON.lock}<span>Activez le verrouillage d’orientation : l’écran ne pivotera pas quand vous penchez la tête.${isIOS && G.ri === 0 ? ' En mode silencieux, l’iPhone coupe les sons du jeu.' : ''}</span></div>
     <div class="foot"><button class="btn pink" data-a="startRound" id="pGo">Démarrer la manche</button></div></div>`;
   if (G.draw) drawAnim(who);
@@ -421,7 +500,8 @@ async function startRound() {
   unlock();
   const perm = await sensors();
   const rr = curRound();
-  RD = {dur: roundDur(rr), mult: rr.fin ? 2 : 1, streak: 0, res: [], card: null, phase: 'wait', t0: 0, left: roundDur(rr), flashT: 0, perm, waitT: performance.now(), posT: 0, quitT: 0};
+  if (G.photos && !(await camOn())) { G.photos = false; saveG(); toast('Caméra indisponible ou refusée : pas de photos surprises pour cette partie'); }
+  RD = {dur: roundDur(rr), mult: rr.fin ? 2 : 1, streak: 0, shots: G.photos ? planShots(roundDur(rr)) : [], res: [], card: null, phase: 'wait', t0: 0, left: roundDur(rr), flashT: 0, perm, waitT: performance.now(), posT: 0, quitT: 0};
   st.armed = true; st.ref = null;
   show('game'); lastRot = null; orient(true);
   const tap = S.tap || perm !== 'ok';
@@ -482,6 +562,7 @@ function tick() {
   $('gProg').firstElementChild.style.transform = `scaleX(${Math.max(0, RD.left / RD.dur)})`;
   if (s <= 5 && s > 0 && s !== lastSec) SFX.tick();
   lastSec = s;
+  if (RD.shots.length && RD.dur - RD.left >= RD.shots[0] && RD.phase === 'play' && RD.card && snap(RD.card)) RD.shots.shift();
   if (RD.left <= 0) timeUp();
 }
 function flash(kind) {
@@ -541,6 +622,7 @@ R.recap = () => {
   $('recap').innerHTML = `<div class="scr">
     <div class="row" style="justify-content:space-between;align-items:flex-start"><div><p class="tag" style="font-size:15px">${r.fin ? 'Finale ×2 · ' : ''}Manche de ${esc(guesser(r))}${G.solo ? '' : ' · ' + esc(tm.name)}</p><h1>${plural(found, 'trouvée')}</h1></div>
       <span class="ft" style="flex:none;display:grid;place-items:center;width:64px;height:64px;border-radius:99px;background:${p > 0 ? C.mint : C.viol};box-shadow:0 5px 0 ${p > 0 ? '#1fb184' : '#c9b3f5'};font-size:26px">${p > 0 ? '+' : ''}${p}</span></div>
+    ${PH.some(x => x.ri === G.ri) ? `<div><b style="display:block;margin-bottom:6px">Photos surprises</b><div class="phs">${PH.filter(x => x.ri === G.ri).map(phThumb).join('')}</div></div>` : ''}
     ${res.length ? `<p>Le capteur s’est trompé ? Touchez l’étiquette pour corriger. Une carte nulle ? <b>×</b> la retire du jeu pour de bon.</p>
     <div class="list">${res.map((x, i) => `<div class="li" style="${x.ban ? 'opacity:.55' : ''}"><button class="x" data-a="ban" data-i="${i}" aria-label="${x.ban ? 'Remettre' : 'Retirer du jeu'} ${esc(x.t)}">${x.ban ? '↺' : '×'}</button><div class="tx"><b style="${x.ban ? 'text-decoration:line-through' : ''}">${esc(x.t)}</b><small>${x.ban ? 'Retirée du jeu' : esc(x.th)}</small>${(x.v || 1) > 1 && !x.ban ? ` <span class="chip" style="background:${x.gold ? C.sun : C.viol};padding:2px 8px;font-size:12px;margin-top:2px">${x.gold ? '★ dorée ' : ''}${x.k === 'ok' ? '+' + x.v : x.v + ' pts'}</span>` : ''}${ser.has(i) ? ` <span class="chip" style="background:${C.orange};padding:2px 8px;font-size:12px;margin-top:2px">Série ! +${sb}</span>` : ''}</div><button class="res ${x.k}" data-a="flip" data-i="${i}" aria-label="${esc(x.t)} : ${x.k === 'ok' ? 'trouvé' : 'passé'}, toucher pour corriger">${x.k === 'ok' ? 'Trouvé' : 'Passé'}</button></div>`).join('')}</div>`
     : `<div class="card" style="text-align:center">Aucune carte jouée pendant cette manche.</div>`}
@@ -560,7 +642,7 @@ function commit() {
   const ban = res.filter(x => x.ban).map(x => norm(x.t));
   if (ban.length) { S.banned = [...new Set([...S.banned, ...ban])]; saveS(); for (const s of ['cl', 'my']) G.piles[s] = G.piles[s].filter(c => !ban.includes(norm(c.t))); }
   G.cur = null; G.ri++;
-  if (G.ri >= G.order.length) G.done = true;
+  if (G.ri >= G.order.length) { G.done = true; camOff(); }
   saveG(); show(G.done ? 'end' : 'pass');
 }
 
@@ -587,6 +669,9 @@ R.end = () => {
       ${best && !G.solo ? `<div class="stat"><span class="tag">Meilleur devineur</span><b>${esc(best.who)}</b><span class="muted">${plural(best.found, 'carte trouvée', 'cartes trouvées')}</span></div>` : ''}
       ${bestR ? `<div class="stat"><span class="tag">Meilleure manche</span><b>${bestR.pts > 0 ? '+' : ''}${bestR.pts}</b><span class="muted">${esc(bestR.who)}, manche ${bestR.n}</span></div>` : ''}
     </div>
+    ${PH.length ? `<div class="card" style="display:flex;flex-direction:column;gap:10px"><div class="row" style="justify-content:space-between"><b class="ft" style="font-size:22px">L’album de la soirée</b><span class="tag">${plural(PH.length, 'photo')}</span></div>
+      <div class="album">${PH.map(phThumb).join('')}</div>
+      <button class="btn pink" data-a="album">Partager l’album</button><button class="link" data-a="clearPh">Effacer toutes les photos</button></div>` : ''}
     ${mostPassed ? `<div class="card" style="background:linear-gradient(180deg,#9a62ff,${C.vio});box-shadow:0 6px 0 ${C.viod};color:#fff"><span style="font-weight:800;font-size:14px;opacity:.9">Carte la plus passée</span><b class="ft" style="display:block;font-size:24px">${esc(mostPassed[0])}</b><span style="font-size:14px">passée ${plural(mostPassed[1], 'fois', 'fois')}</span></div>` : ''}
     <div class="grow"></div>
     <div class="foot"><div class="row"><button class="btn ghost" data-a="home">Accueil</button><button class="btn pink" data-a="startGame">Revanche</button></div></div></div>`;
@@ -878,7 +963,7 @@ R.help = () => {
    ===================================================================== */
 const A = {
   go: el => show(el.dataset.s),
-  home: () => { G = null; saveG(); show('home'); },
+  home: () => { G = null; saveG(); camOff(); PH = []; DB.clear(); show('home'); },
   install: async () => { if (!installEvt) return; installEvt.prompt(); try { await installEvt.userChoice; } catch (e) {} installEvt = null; rerender(); },
   resume: () => show(G.cur ? 'recap' : G.done ? 'end' : 'pass'),
   addteam: () => { const names = ['Les Zinzins', 'Les Pépites', 'Les Ninjas', 'Les Cactus']; SETUP.teams.push({name: names.find(n => !SETUP.teams.some(t => t.name === n)) || 'Équipe ' + (SETUP.teams.length + 1), players: []}); saveSetup(); rerender(); },
@@ -892,6 +977,9 @@ const A = {
   ban: el => { const x = G.cur.res[+el.dataset.i]; x.ban = !x.ban; saveG(); rerender(); },
   unban: () => { S.banned = []; saveS(); toast('Toutes les cartes retirées reviennent dans le jeu'); rerender(); },
   quickAdd: () => quickAdd(),
+  photo: el => photoBox(el.dataset.id),
+  album: async () => { toast('Préparation de l’album…'); shareFiles([await planche()], 'La violetterie – album'); },
+  clearPh: () => confirmBox(`Effacer les ${plural(PH.length, 'photo')} de la partie ?`, 'Effacer', () => { PH = []; DB.clear(); rerender(); }),
   nudgeOff: () => { LS.set('nudge', Date.now()); rerender(); },
   replay: () => { const ok = setupOk(); if (ok !== true) { toast(ok); return show('teams'); } if (!poolCounts().cl && !poolCounts().my) return show('themes'); startGame(); },
   backup: () => backup(),
@@ -955,7 +1043,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('input', e => {
   const el = e.target, k = el.dataset && el.dataset.in; if (!k) return;
   if (k === 'tname') { SETUP.teams[+el.dataset.i].name = el.value; saveSetup(); }
-  else if (['penalty', 'final', 'gold', 'streak'].includes(k)) { SETUP[k] = el.checked; saveSetup(); if (k === 'final') rerender(); }
+  else if (['penalty', 'final', 'gold', 'streak', 'photos'].includes(k)) { SETUP[k] = el.checked; saveSetup(); if (k === 'final') rerender(); }
   else if (k === 'mix') { SETUP.mix = +el.value; $('mixV').textContent = SETUP.mix + ' %'; saveSetup(); }
   else if (k === 'thr') { S.thr = +el.value; $('thrV').textContent = S.thr + '°'; saveS(); }
   else if (['sound', 'vib', 'inv', 'tap', 'adult'].includes(k)) { S[k] = el.checked; saveS(); if (k === 'sound' && el.checked) { unlock(); SFX.ok(); } }
@@ -969,7 +1057,8 @@ const h = location.hash;
 if (h.startsWith('#t=')) { history.replaceState({s: 'home'}, '', location.pathname); show('home', false); receive(h.slice(3)); }
 else show('home', false);
 addEventListener('hashchange', () => { const x = location.hash; if (x.startsWith('#t=')) { history.replaceState({s: cur}, '', location.pathname); if (!RD) receive(x.slice(3)); } });
+if (G && G.photos !== undefined) DB.all().then(a => { PH = a.filter(x => x.g === G.id).sort((x, y) => x.at - y.at); if (PH.length && ['recap', 'end'].includes(cur)) rerender(); });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
-window.__fdp = {st, get G() { return G; }, get RD() { return RD; }, fire, onMotion, A}; // pour les tests
+window.__fdp = {st, get PH() { return PH; }, get G() { return G; }, get RD() { return RD; }, fire, onMotion, A}; // pour les tests
 })();
