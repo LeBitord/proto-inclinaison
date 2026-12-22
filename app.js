@@ -1,7 +1,7 @@
 /* La violetterie – appli web, un seul fichier de logique, aucun serveur. */
 'use strict';
 (() => {
-const VERSION = '1.3.0';
+const VERSION = '1.3.1';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const C = {bg:'#f7f0ff',ink:'#2d1650',vio:'#7c3aed',viod:'#5b21b6',viol:'#e9ddff',pinkt:'#e0287f',pink:'#ff4fa3',pinkl:'#ffd3e8',cyan:'#38d6ec',cyanl:'#c9f4fa',mint:'#2ed3a0',mintl:'#c8f5e6',sun:'#ffd75e',orange:'#ff9f43'};
@@ -603,7 +603,7 @@ R.my = () => {
     <p>Vos private jokes restent sur ce téléphone. Partagez un thème pour que vos amis le complètent.</p>${list}
     <div class="grow"></div>
     ${bkNote()}
-    <div class="foot"><button class="btn" data-a="newtheme" data-ret="my">Créer un thème</button><div class="row">${MY.length ? '<button class="btn ghost small" data-a="backup">Sauvegarder tout</button>' : ''}<button class="btn ghost small" data-a="import">Coller un lien reçu</button></div></div></div>`;
+    <div class="foot"><button class="btn" data-a="newtheme" data-ret="my">Créer un thème</button><div class="row"><button class="btn ghost small" data-a="backup">Sauvegarder tout</button><button class="btn ghost small" data-a="import">Coller un lien reçu</button></div></div></div>`;
 };
 
 const nCards = () => MY.reduce((a, t) => a + t.cards.length, 0);
@@ -614,7 +614,7 @@ function bkNote() {
 }
 const packTheme = t => ({n: t.name, co: t.color, c: t.cards.map(c => c.n ? [c.t, CONS_LIST.indexOf(c.c), c.n] : [c.t, CONS_LIST.indexOf(c.c)])});
 async function backup() {
-  if (!MY.length) return;
+  if (!nCards()) return toast('Rien à sauvegarder : vous n’avez pas encore de private joke sur ce téléphone');
   const code = await pack({v: 2, all: MY.map(packTheme)}), url = appUrl() + '#t=' + code, n = nCards();
   const d = new Date().toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'});
   const text = `Sauvegarde La violetterie du ${d} : ${plural(MY.length, 'thème')}, ${plural(n, 'carte')}. Ouvrez le lien (ou collez-le dans Private jokes › Coller un lien reçu) pour tout retrouver.`;
@@ -819,6 +819,7 @@ R.settings = () => {
     </div>
     <div class="note pink">${ICON.bang}<span>En mode silencieux, l’iPhone peut couper les sons du jeu. Activez la sonnerie avant de jouer.</span></div>
     ${S.banned.length ? `<button class="btn ghost small" data-a="unban">${S.banned.length > 1 ? 'Remettre les ' + S.banned.length + ' cartes retirées' : 'Remettre la carte retirée'}</button>` : ''}
+    <button class="btn ghost small" data-a="backup">Sauvegarder mes private jokes</button>
     <button class="btn ghost small" data-a="forget">Oublier les cartes déjà vues (${SEEN.length})</button>
     <div class="grow"></div>
     <p class="muted" style="text-align:center">La violetterie · version ${VERSION}</p></div>`;
